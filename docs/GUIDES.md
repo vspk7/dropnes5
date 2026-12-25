@@ -1,0 +1,59 @@
+# Guides
+
+Menu names on GitHub change now and then. These were written on 2026-12-25 and have not all been
+walked through on a real account.
+
+## The token is about to end, or has ended
+
+1. Open your page and choose "Run setup again" on the unlock screen.
+2. Follow the steps: same files repo, **new** token, **new** passphrase.
+3. Replace `dropnest-config.json` in the site repo with the new one.
+4. Delete the old token: GitHub, Settings, Developer settings, Personal access tokens,
+   Fine-grained tokens.
+
+Your files stay where they are. If file encryption is on, setup asks for the old passphrase so
+the file key can be carried over.
+
+## The passphrase is lost
+
+Same steps as above. The files are not affected, **unless file encryption was on**: then nobody
+can open them any more.
+
+## The passphrase or token may have been seen
+
+Delete the token on GitHub first; that takes effect at once. Then run setup again. Look at the
+files repo's commit list for changes you did not make.
+
+## A true wipe
+
+"Delete" in dropnest leaves a copy in Git history. To remove everything: delete the whole files
+repo on GitHub (Settings, General, Danger Zone), make a new private one, and run setup again.
+
+## A stronger setup
+
+All your `github.io` sites share one web address with dropnest. To give it its own: create a free
+GitHub organization, and make both repos there. Do not open a second personal account; GitHub's
+terms allow one free account per person. Use GitHub's no-reply e-mail address for commits
+(Settings, Emails, "Keep my email addresses private") and a repo name that says nothing about you.
+
+A custom domain works too, with care: verify it on GitHub, set no wildcard records, enforce
+HTTPS, and turn on automatic renewal. If it lapses, a stranger can put a fake page there.
+
+## Before you rename or delete your GitHub account
+
+Delete the token first. A stranger can take the old name, and with it your old web address. After
+a rename, run setup again from the new address. A passkey made for the old address stops working.
+
+## Updating
+
+Your copy never updates by itself. To update: download the new release, compare it with its
+`SHA256SUMS`, and upload the files over the old ones. Keep your `dropnest-config.json`. Then press
+"Check my setup".
+
+## Getting everything out without dropnest
+
+`git clone https://github.com/YOUR-NAME/dropnest-files`. Files over 25 MiB are stored in parts:
+join `name.dnpart/001`, `002` and so on, in order.
+
+With file encryption on, a clone holds only scrambled pieces. Download the files through the page
+instead, before you give up the site, the config file or the passphrase.

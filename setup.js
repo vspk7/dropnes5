@@ -1,0 +1,306 @@
+// Setup, once: a private repo, a token, a lock, and one file to add to the site.
+import { route, show, wordmark } from './app.js';
+import { S } from './settings.js';
+import { checkReach, checkRepo, checkWrite, daysLeft, fetchConfig, siteRepo } from './checks.js';
+import { makeGitHub } from './github.js';
+import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, tidy } from './lock.js';
+import { loadLists, pickWords, weaknesses } from './passphrase.js';
+import { importFileKey, listDrops, loadState } from './store.js';
+import { b64, day, count, fill, h, rand, saveToDisk, unb64 } from './util.js';
+
+const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+const field = (label, input, hint) => h('div', { class: 'field' },
+  h('label', { for: input.id }, label), input, hint ? h('p', { class: 'small' }, hint) : null);
+const input = (id, more) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', ...more });
+
+export function setupScreen(oldConfig) {
+  const site = siteRepo();
+  const done = {}; // what earlier steps found out: gh, token, owner, repo, expires, words
+  const steps = [];
+  let openStep = 0;
+
+  const list = h('ol', { class: 'steps' });
+  function step(title, build) {
+    const body = h('div', { class: 'step-body' });
+    const sum = h('p', { class: 'small step-sum' });
+    const el = h('li', {}, h('h2', {}, title), sum, body);
+    const st = { el, body, sum, build, built: false };
+    steps.push(st);
+    list.append(el);
+    return st;
+  }
+  function open(i, summary) {
+    if (summary !== undefined) steps[openStep].sum.textContent = summary;
+    openStep = i;
+    steps.forEach((s, k) => {
+      s.el.className = k === i ? 'open' : k < i ? 'done' : 'later';
+      s.body.hidden = k !== i;
+      if (k === i) { s.sum.textContent = ''; if (!s.built) { s.built = true; s.build(s.body); } }
+    });
+    if (i) { const t = steps[i].el.querySelector('h2'); t.tabIndex = -1; t.focus(); }
+  }
+
+  // A button with a status line. It cannot run twice at once.
+  function action(label, run, cls) {
+    const note = h('p', { class: 'note', role: 'status' });
+    const say = (text, bad) => { note.className = bad ? 'note bad' : 'note'; note.textContent = text; };
+    const b = h('button', { type: 'button', class: cls, onclick: async () => {
+      // Nothing in the wizard can change while its answers are being checked.
+      const off = [...list.querySelectorAll('button, input, select')].filter((x) => !x.disabled);
+      off.forEach((x) => { x.disabled = true; });
+      say('');
+      try { await run(say); } catch (e) {
+        say(e.name === 'NotAllowedError' ? 'The passkey was cancelled or did not answer.' : e.message, true);
+      } finally { off.forEach((x) => { x.disabled = false; }); }
+    } }, label);
+    return [h('div', { class: 'row' }, b), note];
+  }
+
+  // ---- 1 ----
+  step('Make sure this site is yours', (el) => {
+    fill(el,
+      h('p', {}, 'This page must come from your own copy of dropnest. You are at ', h('strong', {}, location.host + location.pathname), '. If that is someone else\'s address, stop here.'),
+      site ? h('p', {}, 'Open ', out(`https://github.com/${site.owner}/${site.repo}/settings/pages`, 'the site\'s Pages settings'), ' and check that "Enforce HTTPS" is ticked.')
+        : h('p', {}, 'Once the site is on GitHub Pages, tick "Enforce HTTPS" in its Pages settings.'),
+      h('ul', { class: 'limits' },
+        h('li', {}, 'Turn on two-step login for your GitHub account. Whoever can change the site\'s code can read what you type here.'),
+        h('li', {}, `If you have other sites on ${site ? location.hostname : 'the same github.io address'}, they share this address with dropnest and could interfere with it. A free GitHub organization gives dropnest an address of its own.`),
+        h('li', {}, 'If you ever rename or delete your GitHub account, revoke the token first. A stranger could take over the old address.')),
+      action('This is my site', async () => open(1, location.host + location.pathname)));
+  });
+
+  // ---- 2 ----
+  const owner = input('owner', { value: site?.owner || '' });
+  const repo = input('repo', { value: 'dropnest-files' });
+  step('Make a private repo for the files', (el) => {
+    fill(el,
+      h('p', {}, out('https://github.com/new?name=dropnest-files&visibility=private', 'Open GitHub\'s "new repository" page'), '. Pick ', h('strong', {}, 'Private'), ' and press "Create repository". Leave the rest as it is.'),
+      field('Owner (your GitHub user name)', owner),
+      field('Name of the files repo', repo, 'dropnest keeps a README.md with a list of your drops in this repo. Use a new repo, not one with a README you care about.'),
+      action('Next', async () => {
+        owner.value = owner.value.trim().replace(/^@/, '');
+        repo.value = repo.value.trim();
+        const full = /github\.com\/([^/]+)\/([^/?#]+)/.exec(repo.value);
+        if (full) { owner.value = full[1]; repo.value = full[2].replace(/\.git$/, ''); }
+        if (!/^[a-z0-9-]+$/i.test(owner.value)) throw new Error('Type your GitHub user name. It has only letters, digits and dashes.');
+        if (!/^[\w.-]+$/.test(repo.value)) throw new Error('Type the name of the files repo, for example dropnest-files.');
+        if (site && owner.value.toLowerCase() === site.owner.toLowerCase() && repo.value.toLowerCase() === site.repo.toLowerCase()) {
+          throw new Error('This is the public site repo. The files need a second, private repo.');
+        }
+        buildLink();
+        open(2, `${owner.value}/${repo.value}`);
+      }));
+  });
+
+  // ---- 3 ----
+  const link = out('', 'Open GitHub\'s token page');
+  const life = h('select', { id: 'life', onchange: buildLink }, h('option', { value: '90' }, '90 days'), h('option', { value: '365' }, 'One year'));
+  const token = input('token', { type: 'password' });
+  const until = input('until', { type: 'date' });
+  function buildLink() {
+    link.href = `https://github.com/settings/personal-access-tokens/new?name=dropnest&description=dropnest+file+drop&target_name=${encodeURIComponent(owner.value)}&expires_in=${life.value}&contents=write`;
+    until.value = day(new Date(Date.now() + Number(life.value) * 86400000));
+  }
+  let warned = null; // the token whose wide reach was already pointed out
+  step('Make a token for that repo only', (el) => {
+    fill(el,
+      oldConfig ? h('p', { class: 'warn' }, 'Make a new token, and delete the old one on GitHub. The old locked file stays in the site\'s history forever; deleting its token is what makes it useless.') : null,
+      field('How long should the token work?', life),
+      h('ol', { class: 'plain' },
+        h('li', {}, link, '. Name, lifetime and permission should be filled in already.'),
+        h('li', {}, 'Under "Repository access" pick ', h('strong', {}, 'Only select repositories'), ' and choose your files repo.'),
+        h('li', {}, 'Under permissions, "Contents" must say ', h('strong', {}, 'Read and write'), '. Nothing else needs changing.'),
+        h('li', {}, 'Press "Generate token", copy it, and paste it here.')),
+      field('Token', token, 'It starts with github_pat_. It stays in this page\'s memory until it is locked.'),
+      field('The token ends on', until),
+      action('Check the token', async (say) => {
+        const t = token.value.trim();
+        if (/^gh[a-z]_/.test(t)) throw new Error('This is an old-style token. It reaches every repo of your account. Make a fine-grained one with the link above.');
+        if (!/^github_pat_\w+$/.test(t)) throw new Error('This is not a fine-grained token. It must start with github_pat_.');
+        const s = { gh: makeGitHub({ token: t, owner: owner.value, repo: repo.value }) };
+        say('Asking GitHub…');
+        const { info } = await checkRepo(s);
+        const reach = await checkReach(s);
+        if (reach.ok === false && warned !== t) {
+          warned = t;
+          throw new Error(`${reach.text} To go on with this token anyway, press the button again.`);
+        }
+        say('Trying a small save…');
+        await checkWrite(s, info);
+        const st = await loadState(s).catch((e) => { if (/encrypted/.test(e.message)) return null; throw e; });
+        const plain = st ? listDrops(st).flatMap((d) => d.files).filter((f) => !f.enc).length : 0;
+        s.expires = until.value || null;
+        // (after a "Change", step 4 may be there already and must follow)
+        Object.assign(done, { gh: s.gh, token: t, owner: owner.value, repo: repo.value, expires: daysLeft(s)?.date || s.expires, sealed: !st, plain });
+        refresh();
+        open(3, `Works, the repo is private, and saving works.${reach.ok === false ? ' But the token reaches more than this repo.' : ''}${reach.ok === null ? ' Whether it reaches other repos could not be checked.' : ''}`);
+      }));
+  });
+
+  // ---- 4 ----
+  let refresh = () => {};
+  step('Choose your lock', (el) => {
+    const kinds = [
+      ['generated', 'Generate a passphrase (recommended)', 'Six random words. It cannot be weak.'],
+      ['own', 'Choose your own', 'It has to pass a strength check.'],
+      ['passkey', 'Use a passkey', 'Your device or security key unlocks the page. No passphrase, and a fake copy of this site cannot use it. If you lose the passkey, run setup again.'],
+    ];
+    let kind = 'generated';
+    const area = h('div');
+    const pick = h('fieldset', { class: 'pick' }, h('legend', {}, 'How do you want to unlock?'), kinds.map(([v, label, text]) =>
+      h('label', {}, h('input', { type: 'radio', name: 'kind', value: v, checked: v === kind, disabled: v === 'passkey' && !passkeyPossible(), onchange: () => { kind = v; draw(); } }),
+        h('span', {}, h('strong', {}, label), h('span', { class: 'small' }, text)))));
+    const again = input('again', { type: 'password' });
+    const own = input('own', { type: 'password', oninput: judge });
+    const verdict = h('ul', { class: 'verdict', role: 'status' });
+    const words = h('p', { class: 'words', translate: 'no' });
+    const showBox = h('input', { type: 'checkbox', id: 'showown', onchange: () => { own.type = again.type = showBox.checked ? 'text' : 'password'; } });
+    const names = () => [done.owner, done.repo, site?.owner, site?.repo];
+    function judge() {
+      const why = own.value ? weaknesses(own.value, names()) : [];
+      fill(verdict, own.value && !why.length ? h('li', { class: 'good' }, 'It passes the checks.') : why.map((w) => h('li', { class: 'bad' }, w)));
+    }
+    const roll = () => { done.words = pickWords(); words.textContent = done.words; again.value = ''; };
+    function draw() {
+      again.value = '';
+      again.type = 'password';
+      if (kind === 'generated') {
+        fill(area, words,
+          h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: roll }, 'Give me another')),
+          h('p', {}, 'Write it on paper or save it in a password manager now. Do not take a screenshot.'),
+          field('Type it back, to prove you have it', again));
+      } else if (kind === 'own') {
+        fill(area,
+          h('p', { class: 'warn' }, 'The locked token is public. Anyone can try guesses against it with no limit, and your passphrase is the only protection. The checks cannot know what is personal to you: avoid names, places and quotes that people connect with you.'),
+          field('Your passphrase', own), verdict, field('Type it again', again),
+          h('label', { class: 'tick' }, showBox, 'Show what I type'));
+      } else fill(area, h('p', {}, 'When you press the button below, your browser asks you to make a passkey named "dropnest". It works only on ', h('strong', {}, location.host), '.'));
+    }
+
+    const encBox = h('input', { type: 'checkbox', id: 'enc', onchange: drawEnc });
+    const listBox = h('input', { type: 'checkbox', id: 'readmelist' });
+    const encArea = h('div');
+    const oldFile = h('input', { type: 'file', id: 'oldfile', accept: '.json,application/json' });
+    const oldPass = input('oldpass', { type: 'password' });
+    function drawEnc() {
+      fill(encArea, encBox.checked ? [
+        h('p', { class: 'warn' }, 'The cost: the files cannot be read on GitHub itself, and if you lose the passphrase or passkey, the files are lost for good.'),
+        done.plain ? h('p', { class: 'warn' }, `This repo already holds ${count(done.plain, 'file')} without encryption. They stay readable for GitHub. Only new drops are encrypted.`) : null,
+        h('label', { class: 'tick' }, listBox, 'Still keep a readable list of file names in the repo\'s README. GitHub can then see the names, not the contents.'),
+        h('details', { open: done.sealed }, h('summary', {}, 'I already have encrypted files in this repo'),
+          h('p', {}, 'Then this setup needs the old key. ', oldConfig ? 'It is taken from the config file that is on the site now. If another setup encrypted this repo, pick its config file here.' : 'Pick your old dropnest-config.json.'),
+          field('Old config file', oldFile),
+          field('Old passphrase (leave empty for a passkey)', oldPass)),
+      ] : null);
+    }
+    async function fileKey(say) {
+      const file = oldFile.files[0];
+      const wants = done.sealed || oldPass.value || file;
+      if (!wants) return b64(rand(32));
+      let c = oldConfig;
+      if (file) { try { c = JSON.parse(await file.text()); } catch { throw new Error('The old config file cannot be read.'); } }
+      if (!c) throw new Error('This repo holds encrypted files. Open "I already have encrypted files" and give the old config file and passphrase.');
+      if (c.passphraseKind !== 'passkey' && !oldPass.value) throw new Error('This repo holds encrypted files. Type the old passphrase, so their key can be carried over.');
+      say('Opening the old setup…');
+      const old = await openConfig(c, oldPass.value);
+      if (!old.fileKey) throw new Error('That old setup had no file encryption, so it holds no key. ' + (done.sealed ? 'Pick the config file of the setup that encrypted this repo.' : 'Leave the old passphrase and the old config file empty.'));
+      if (old.token === done.token) throw new Error('This is the same token as in the old setup. Make a new one: the old locked file stays public forever.');
+      // Prove that this key opens the repo's list, or the files would be out of reach after setup.
+      if (done.sealed) await loadState({ gh: done.gh, fileKey: await importFileKey(unb64(old.fileKey)) });
+      return old.fileKey;
+    }
+
+    fill(el, pick, area,
+      h('fieldset', { class: 'pick' }, h('legend', {}, 'Encrypt the files too? (optional)'),
+        h('label', {}, encBox, h('span', {}, h('strong', {}, 'Encrypt files and their names before upload'),
+          h('span', { class: 'small' }, 'Off: you can open your files on GitHub, and so can GitHub. On: only this page can read them.')))),
+      encArea,
+      action('Lock the token', async (say) => {
+        let how;
+        if (kind === 'generated') {
+          if (tidy(again.value, 'generated') !== done.words) throw new Error('What you typed back is not the same as the six words.');
+          how = { kind, passphrase: done.words };
+        } else if (kind === 'own') {
+          const why = weaknesses(own.value, names());
+          if (why.length) throw new Error(why.join(' '));
+          if (tidy(again.value, 'own') !== tidy(own.value, 'own')) throw new Error('The two passphrases are not the same.');
+          how = { kind, passphrase: own.value };
+        }
+        if (done.sealed && !encBox.checked) throw new Error('This repo holds encrypted files. Tick "Encrypt files and their names" and give the old passphrase, or go back and use another repo.');
+        const secret = { token: done.token, owner: done.owner, repo: done.repo, expires: done.expires };
+        if (encBox.checked) { secret.fileKey = await fileKey(say); if (listBox.checked) secret.readmeList = true; }
+        if (kind === 'passkey') { say('Waiting for your passkey…'); how = { kind, ...(await makePasskey()) }; }
+        say('Locking…');
+        const config = await sealConfig(secret, how, (p) => say(`Locking… ${Math.round(p * 100)}%`));
+        // Prove that it opens before anyone relies on it.
+        if (kind !== 'passkey') { say('Testing the lock…'); await openConfig(config, how.passphrase); }
+        done.config = config;
+        done.encrypted = encBox.checked;
+        for (const i of [token, own, again, oldPass]) i.value = '';
+        done.gh?.stop();
+        done.gh = done.token = done.words = null;
+        words.textContent = '';
+        open(4, `${kinds.find(([v]) => v === kind)[1].replace(' (recommended)', '')}${encBox.checked ? ', files encrypted' : ''}`);
+        steps.slice(0, 4).forEach((x) => x.el.querySelector('.back')?.remove());
+      }));
+    draw();
+    // The words appear only once the full list has loaded and passed its check.
+    loadLists().then(roll).catch((e) => { fill(area, h('p', { class: 'bad' }, e.message)); });
+    loadFrame().catch(() => {});
+    refresh = () => { if (done.sealed) encBox.checked = true; drawEnc(); if (kind === 'own') judge(); };
+    refresh();
+  });
+
+  // ---- 5 ----
+  step('Add the config file to your site', (el) => {
+    const text = JSON.stringify(done.config, null, 2) + '\n';
+    const save = () => saveToDisk(new Blob([text]), 'dropnest-config.json');
+    fill(el,
+      h('p', {}, 'The token is locked inside one small file. Put that file in the public site repo, next to index.html.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: save }, 'Download dropnest-config.json')),
+      h('ol', { class: 'plain' },
+        h('li', {}, site ? out(`https://github.com/${site.owner}/${site.repo}`, 'Open your site repo') : 'Open your site repo on GitHub', '. Choose "Add file", then "Upload files".'),
+        h('li', {}, 'Drag the file in, choose to commit directly to the branch your site uses (main or master), and commit. Its name must be exactly dropnest-config.json.'),
+        h('li', {}, 'Wait a minute or two, then press the button below. GitHub can keep serving an older copy for about 10 minutes.')),
+      action('Is it in place?', async (say) => {
+        const now = await fetchConfig().catch(() => null);
+        if (now?.setupId !== done.config.setupId) throw new Error(now ? 'The site still serves an older config file. Wait a few minutes and try again.' : 'The file is not there yet. Wait a minute and try again.');
+        say('It is in place.');
+        route();
+      }),
+      h('h3', {}, 'Before you leave this page'),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'quiet', onclick: print }, 'Print a recovery sheet'),
+        h('button', { type: 'button', class: 'quiet', onclick: async (e) => {
+          try { await navigator.clipboard.writeText(' '); e.target.textContent = 'Clipboard cleared'; } catch { e.target.textContent = 'Could not clear it. Copy any other text instead.'; }
+        } }, 'Clear the token from the clipboard')),
+      sheet(done, site));
+  });
+
+  show(wordmark(), h('section', { class: 'sheet setup' },
+    h('h1', {}, oldConfig ? 'Set up again' : 'Set up your nest'),
+    h('p', { class: 'lead' }, 'Send files to yourself, through a private repo of your own on GitHub. You do this once; after that you only unlock.'),
+    oldConfig ? h('p', {}, 'Your dropped files stay where they are. ', h('button', { type: 'button', class: 'link', onclick: () => route() }, 'Back to unlock'))
+      : h('p', {}, h('a', { href: '?demo=1' }, 'Try the demo first'), '. It needs no account and uploads nothing.'),
+    list));
+  for (const [i, s] of steps.entries()) {
+    if (i < 4) s.el.querySelector('h2').after(h('button', { type: 'button', class: 'link back', onclick: () => open(i) }, 'Change'));
+  }
+  open(0);
+}
+
+// Printed with the browser's own print function. It holds neither the passphrase nor the token.
+const sheet = (done, site) => h('section', { class: 'print-only' },
+  h('h1', {}, 'dropnest recovery sheet'),
+  h('p', {}, `Site: ${location.origin}${location.pathname}`),
+  h('p', {}, `Files repo: https://github.com/${done.owner}/${done.repo}`),
+  h('p', {}, `Set up on ${day(new Date())}. The token ends on ${done.expires || '____________'}.`),
+  h('p', {}, done.config.passphraseKind === 'passkey' ? 'Unlocks with the passkey on: ' : 'Passphrase (write it by hand): '),
+  h('p', { class: 'line' }), h('p', { class: 'line' }),
+  h('h2', {}, 'If this sheet or the passphrase may have been seen'),
+  h('ol', {},
+    h('li', {}, 'Sign in to GitHub and open Settings, Developer settings, Personal access tokens, Fine-grained tokens.'),
+    h('li', {}, 'Open "dropnest" and press Delete. The locked file is useless from that moment.'),
+    h('li', {}, `Open ${location.origin}${location.pathname}, choose "Run setup again", and make a new token and passphrase.`)),
+  h('p', {}, done.encrypted ? 'File encryption is on. Without the passphrase or passkey the files are lost.' : 'If the passphrase is lost, run setup again. The files are not affected.'),
+  done.encrypted ? null : h('p', {}, `To save everything without dropnest: git clone https://github.com/${done.owner}/${done.repo}`));

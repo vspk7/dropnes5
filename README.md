@@ -1,0 +1,115 @@
+# dropnest
+
+Send a file to yourself. Open your own page on one computer, drop files; open the same page on
+another computer, type your passphrase, download them.
+
+There is no server. The page runs in your browser and talks straight to GitHub. Your files go
+into **your own private GitHub repo**.
+
+**Status: new. It passes its automated tests against a pretend GitHub. Until someone fills in the
+"Tested on the real GitHub" section below, treat it as a trial.**
+
+## Who should not use it
+
+- Not for passwords, identity documents, or an employer's files. Not on an employer's device.
+- Not as a backup. Whoever steals the token can delete everything. Keep your original until you
+  have picked the file up.
+- GitHub, the company, can read your files, unless you turn on file encryption at setup.
+
+The full list of limits is in [SECURITY.md](SECURITY.md). Please read it before you rely on this.
+
+## Set it up
+
+You need a GitHub account with two-step login turned on. You make two repos: a public one for the
+page, and a private one for the files.
+
+1. **Put the page on GitHub.** Make a new **public** repo, for example `dropnest`. In it choose
+   "Add file", "Upload files", and drag in everything in this folder, sub-folders included.
+   Choose "Commit directly to the main branch" and commit. Check that the empty file `.nojekyll`
+   arrived too; without it the page cannot unlock. If you use Git instead: your commits show your
+   e-mail address in public, unless you set GitHub's no-reply address first.
+2. **Turn on Pages.** In that repo: Settings, Pages. Source "Deploy from a branch", branch
+   `main`, folder `/ (root)`, Save. (If you pushed with Git, the branch may be called `master`.) Tick "Enforce HTTPS". After a minute or two the page is at
+   `https://YOUR-NAME.github.io/dropnest/`.
+3. **Open the page.** It walks you through the rest: the private repo, the token, your
+   passphrase, and one small file (`dropnest-config.json`) to add to the public repo.
+
+Want to look first? Add `?demo=1` to the address. The demo needs no account and uploads nothing.
+
+More help is in [docs/GUIDES.md](docs/GUIDES.md): a new token, a lost passphrase, a true wipe,
+a stronger setup, updating.
+
+## What it does
+
+- Files, whole folders, pasted pictures, text and links. Each drop is one folder and one commit.
+- Drops expire after 7 days unless you press "Keep". Nothing is removed without a click.
+- Shows whether a drop was picked up. Search by name. Preview of pictures, sound, video and text.
+- "Download, then remove". Pause and continue. "Try compressing" when a drop is too big.
+- File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
+- Three locks: six random words (recommended), a passphrase of your own that passes a strength
+  check, or a passkey.
+- Optional: encrypt files and names before upload.
+- "Check my setup" tests the repo, the token and the site's files at any time.
+
+| Limit | Value |
+|---|---|
+| Largest file | 200 MiB (over 25 MiB it is stored in parts) |
+| Uploads in one drop | 300 |
+| Lock after no use | 5 minutes, or at once when the page is hidden. A running upload finishes first |
+
+The size limits are careful guesses. They were not measured on the real GitHub yet.
+
+## How the lock works
+
+The page needs a GitHub token for your files repo. At setup it locks that token with your
+passphrase (Argon2id, then AES-256-GCM) and puts the result in `dropnest-config.json`, which is
+public. On any computer the page fetches that file, your passphrase opens it, and the token stays
+in memory until the page locks. Because the locked file is public, **your passphrase is the only
+protection**. That is why the page prefers to pick it for you.
+
+## Check it yourself
+
+No framework and no build step: the files you read are the files that run. About 2,700 lines of
+JavaScript, plus one frozen library in `vendor/`.
+
+- `SHA256SUMS` lists a hash of every file the site loads.
+- `node dev/unit.mjs` runs the checks that need no browser.
+- `node dev/e2e.mjs` runs the page in a real Chrome against a pretend GitHub. It needs
+  Playwright (`npm install playwright`) and `openssl`. The page under test is the published
+  code, with its real content policy; the browser is only told that `api.github.com` is this
+  computer.
+- `node dev/server.mjs` serves the page on your own computer.
+- `dev/real-test.html` measures the real GitHub with a throwaway repo and token.
+
+### Tested on the real GitHub
+
+Nothing yet.
+
+### Never tried
+
+A phone, Firefox, Safari, a screen reader, a real passkey, a real file over 25 MiB.
+
+### Not built
+
+Resuming an upload after the page was closed or locked, several nests on one site, cleaning
+removed files out of Git history, other languages.
+
+## Outside files
+
+| What | Where from | Licence |
+|---|---|---|
+| Argon2id, `vendor/noble-hashes-2.5.1/` | `@noble/hashes` 2.5.1 on npm, unchanged | MIT |
+| Word list, `vendor/wordlist/` | EFF Large Wordlist for Passphrases | CC BY 4.0 |
+| Common passwords, `vendor/passwords/` | SecLists, `10k-most-common.txt` | MIT |
+
+## Earlier projects
+
+The idea is not new. [File Hub](https://github.com/Anandhavaradhan/file_hub) has the same design:
+a static page, a private repo, a locked token in the public repo. Others that lock a token in
+public: [contexter_frontend](https://github.com/o-ludvik/contexter_frontend),
+[barasch/notes](https://github.com/barasch/notes),
+[dotlit.org](https://dotlit.org/testing/web_crypto_api.html).
+[StatiCrypt](https://github.com/robinmoisson/staticrypt) explains well why such a passphrase must
+be long. dropnest uses none of their code.
+
+Licence: [MIT](LICENSE).

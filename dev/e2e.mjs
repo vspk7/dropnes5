@@ -1,0 +1,968 @@
+// The automated run in a real browser.   node dev/e2e.mjs
+// Needs Playwright (npm install playwright, outside this folder), Chrome, and openssl.
+//   CHANNEL=msedge   another browser      SHOTS=<folder>   save pictures of the screens
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { FakeGitHub } from '../fake-github.js';
+import { sha256hex, utf8 } from '../util.js';
+import { apiServer } from './fake-api.mjs';
+import { ROOT, siteServer } from './server.mjs';
+
+const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url)('playwright');
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const who = { owner: 'test-owner', repo: 'test-files', token: 'github_pat_madeup0TOKEN' };
+const fake = new FakeGitHub(who);
+
+// ---- servers; settings.js can be handed out with smaller numbers ----
+let config = null;
+let tweak = {};
+let noUnderscore = false;
+const site = siteServer(async (name) => {
+  if (name === 'dropnest-config.json') return config;
+  if (name === 'sw-test.js') return '';
+  if (noUnderscore && /(^|\/)_/.test(name)) return null;
+  if (name === 'settings.js' && Object.keys(tweak).length) {
+    let t = readFileSync(join(ROOT, name), 'utf8');
+    for (const [k, v] of Object.entries(tweak)) {
+      const next = t.replace(new RegExp(`(\\n  ${k}: )[^,]+,`), `$1${v},`);
+      if (next === t) throw new Error('no setting ' + k);
+      t = next;
+    }
+    return t;
+  }
+  return undefined;
+}, 'no-store');
+const listen = (s, port) => new Promise((ok) => { s.listen(port, '127.0.0.1', ok); });
+await listen(site, 4180);
+const api = apiServer(fake, site);
+await listen(api, 4443);
+const URL0 = 'http://localhost:4180/dropnest/';
+
+const browser = await chromium.launch({
+  channel: process.env.CHANNEL || 'chrome',
+  args: ['--no-proxy-server', '--host-resolver-rules=MAP api.github.com:443 127.0.0.1:4443, MAP *.github.io:443 127.0.0.1:4443'],
+});
+const problems = [];
+async function computer(opts = {}) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], ...opts });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  page.outside = [];
+  page.on('request', (r) => { const u = r.url(); if (!u.startsWith(URL0) && !u.startsWith('https://api.github.com/') && !u.startsWith('blob:')) page.outside.push(u); });
+  page.on('pageerror', (e) => problems.push('page error: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text()); });
+  return page;
+}
+
+// ---- checking ----
+let passed = 0;
+let failed = 0;
+const ok = (cond, name, detail = '') => { if (cond) { passed++; console.log('ok   ' + name); } else { failed++; console.log(`FAIL ${name} ${String(detail).replace(/\n/g, ' / ')}`); } };
+const part = async (title, run) => {
+  if (process.env.ONLY && !title.includes(process.env.ONLY) && !title.startsWith('setup')) return;
+  console.log('\n' + title);
+  try { await run(); } catch (e) { failed++; console.log(`FAIL (stopped) ${title}: ${e.message.split('\n').slice(0, 6).join(' | ')}`); if (lastPage && SHOTS) await lastPage.screenshot({ path: join(SHOTS, `failure-${title.slice(0, 9).replace(/ /g, '_')}.png`) }).catch(() => {}); }
+  fake.set = {};
+  tweak = {};
+};
+let lastPage = null;
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + '.png'), fullPage: true }); };
+const btn = (page, name, exact = true) => page.getByRole('button', { name, exact });
+const sees = async (page, text) => { await page.getByText(text).first().waitFor(); return true; };
+const until = async (fn, ms = 10000) => { const end = Date.now() + ms; for (;;) { if (await fn()) return true; if (Date.now() > end) return false; await new Promise((r) => { setTimeout(r, 50); }); } };
+const download = async (page, click) => { const [d] = await Promise.all([page.waitForEvent('download'), click()]); return { name: d.suggestedFilename(), bytes: readFileSync(await d.path()) }; };
+const paths = () => [...fake.files().keys()].sort();
+const content = (p) => Buffer.from(fake.blobs.get(fake.files().get(p)) || []);
+const index = () => JSON.parse(content('.dropnest/index.json').toString());
+const readme = () => content('README.md').toString();
+const messages = () => fake.history().map((c) => fake.commits.get(c).message);
+const F = (name, body, mimeType = 'application/octet-stream') => ({ name, mimeType, buffer: Buffer.from(body) });
+
+let PASS = '';
+async function toTokenStep(page) {
+  await page.goto(URL0);
+  if (await btn(page, 'Token expired or passphrase lost? Run setup again').isVisible().catch(() => false)) await btn(page, 'Token expired or passphrase lost? Run setup again').click();
+  await btn(page, 'This is my site').click();
+  await page.getByLabel('Owner (your').fill(who.owner);
+  await page.getByLabel('Name of the files repo').fill(who.repo);
+  await btn(page, 'Next').click();
+}
+async function toLockStep(page) {
+  await toTokenStep(page);
+  await page.getByLabel('Token', { exact: true }).fill(who.token);
+  await btn(page, 'Check the token').click();
+  await page.locator('.words').or(page.getByText('How do you want to unlock?')).first().waitFor();
+}
+async function finishSetup(page) {
+  await btn(page, 'Lock the token').click();
+  await btn(page, 'Download dropnest-config.json').waitFor({ timeout: 40000 });
+  const d = await download(page, () => btn(page, 'Download dropnest-config.json').click());
+  config = d.bytes.toString();
+  return d;
+}
+async function generated(page) {
+  await page.waitForFunction(() => document.querySelector('.words')?.textContent.split(' ').length === 6);
+  PASS = await page.locator('.words').textContent();
+  await page.getByLabel('Type it back').fill(PASS);
+}
+async function unlock(page, pass = PASS) {
+  lastPage = page;
+  await page.goto(URL0);
+  await page.getByLabel('Passphrase').fill(pass);
+  await btn(page, 'Unlock').click();
+  await page.getByRole('tab', { name: 'Drop your files' }).waitFor();
+}
+const pickFiles = (page, files) => page.getByLabel('Choose files').setInputFiles(files);
+async function dropIt(page, folder, files) {
+  await page.getByRole('tab', { name: 'Drop your files' }).click();
+  await page.getByLabel('Name this drop').fill(folder);
+  await pickFiles(page, files);
+  await btn(page, 'Drop').click();
+  await page.getByText(/^Dropped \d+ files? into/).waitFor();
+}
+async function view(page) {
+  await page.getByRole('tab', { name: /^View your files/ }).click();
+  await page.getByText('GitHub counts').waitFor();
+  await until(async () => !(await page.getByText('Loading…').isVisible()));
+}
+const openDrop = async (page, name) => { const b = page.getByRole('button', { name, exact: true }); if (await b.getAttribute('aria-expanded') !== 'true') await b.click(); return page.locator('article', { has: b }); };
+
+// ================================================================ setup
+const A = await computer();
+lastPage = A;
+await part('setup and token checks', async () => {
+  await A.goto(URL0);
+  ok(await sees(A, 'Set up your nest'), 'no config file: setup is shown');
+  await shot(A, '01-setup');
+  await toTokenStep(A);
+  const href = await A.getByRole('link', { name: 'Open GitHub\'s token page' }).getAttribute('href');
+  ok(/expires_in=90&contents=write/.test(href) && /target_name=test-owner/.test(href), 'the token link is filled in');
+  await shot(A, '02-token');
+  const tryToken = async (t) => { await A.getByLabel('Token', { exact: true }).fill(t); await btn(A, 'Check the token').click(); };
+  await tryToken('ghp_oldstyle');
+  ok(await sees(A, 'old-style token'), 'an old-style token is refused');
+  await tryToken('github_pat_wrong');
+  ok(await sees(A, 'expired or was revoked'), 'a token GitHub does not know is refused');
+  fake.private = false;
+  await tryToken(who.token);
+  ok(await sees(A, 'The files repo is public'), 'a public files repo is refused at setup');
+  fake.private = true;
+  fake.set.readOnly = true;
+  await tryToken(who.token);
+  ok(await sees(A, 'may not have "Contents: Read and write"'), 'a read-only token is refused at setup');
+  fake.set = { wide: true };
+  await tryToken(who.token);
+  ok(await sees(A, 'also see 1 other private repo'), 'a token that reaches another private repo is pointed out');
+  fake.set = {};
+  ok(fake.head === null, 'nothing was saved so far');
+  await tryToken(who.token);
+  await A.locator('.words').waitFor();
+  ok(paths().join() === 'README.md' && messages().join() === 'dropnest: start', 'an empty repo is started with a README');
+  ok(await A.getByRole('radio', { name: /Generate a passphrase/ }).isChecked(), '"Generate" is selected at first');
+  await A.waitForFunction(() => document.querySelector('.words').textContent.split(' ').length === 6);
+  const first = await A.locator('.words').textContent();
+  await btn(A, 'Give me another').click();
+  ok(await A.locator('.words').textContent() !== first, '"Give me another" gives other words');
+  await shot(A, '03-lock');
+  await A.getByLabel('Type it back').fill(first);
+  await btn(A, 'Lock the token').click();
+  ok(await sees(A, 'not the same as the six words'), 'the words must be typed back');
+
+  await A.getByRole('radio', { name: /Choose your own/ }).check();
+  await A.getByLabel('Your passphrase').fill('test-files are here 99');
+  ok(await sees(A, 'It contains "test-files"'), 'an own passphrase with the repo name is refused');
+  await A.getByLabel('Your passphrase').fill('seven purple kettles argue');
+  await A.getByLabel('Type it again').fill('seven purple kettles agree');
+  await btn(A, 'Lock the token').click();
+  ok(await sees(A, 'The two passphrases are not the same'), 'an own passphrase must be typed twice');
+
+  await A.getByRole('radio', { name: /Generate a passphrase/ }).check();
+  await btn(A, 'Give me another').click();
+  await generated(A);
+  const d = await finishSetup(A);
+  ok(d.name === 'dropnest-config.json', 'the config file has the right name');
+  const c = JSON.parse(config);
+  ok(!config.includes('github_pat') && !config.includes(who.repo) && !config.includes(who.owner), 'the config file shows neither token nor repo name');
+  ok(Buffer.from(c.cipher.data, 'base64').length === 1024 + 16, 'the locked part has a fixed size');
+  ok(c.kdf.m === 65536 && c.kdf.t === 2 && c.kdf.p === 1, 'the lock settings are the fixed ones');
+  await shot(A, '04-config');
+  await A.emulateMedia({ media: 'print' });
+  const printed = await A.locator('.print-only').innerText();
+  ok(/recovery sheet/.test(printed) && !printed.includes(PASS) && !/github_pat/.test(printed), 'the recovery sheet holds neither passphrase nor token');
+  await shot(A, '05-print');
+  await A.emulateMedia({ media: 'screen' });
+  await btn(A, 'Is it in place?').click();
+  ok(await sees(A, 'Unlock your nest'), 'with the config file in place, unlock is shown');
+  ok(await A.locator('input').evaluateAll((els) => els.every((e) => !e.value)), 'no secret is left in a box');
+});
+const KEEP = config;
+const plainPass = PASS;
+
+// ================================================================ unlock
+await part('unlock', async () => {
+  await shot(A, '06-unlock');
+  await A.getByLabel('Passphrase').fill('wrong words entirely for this lock');
+  await btn(A, 'Unlock').click();
+  ok(await sees(A, 'Wrong passphrase'), 'a wrong passphrase is refused');
+  ok(await A.getByLabel('Passphrase').inputValue() === '', 'the box is emptied after use');
+  await A.getByLabel('Passphrase').fill('  ' + PASS.toUpperCase().replace(' ', '   ') + ' ');
+  await btn(A, 'Unlock').click();
+  ok(await A.getByRole('tab', { name: 'Drop your files' }).waitFor().then(() => true), 'capitals and extra spaces do not matter for generated words');
+  ok(await sees(A, '1 person can open it: test-owner'), 'the people who can open the repo are named');
+  await btn(A, 'Lock').click();
+  ok(await sees(A, 'You pressed Lock.'), 'Lock works');
+  for (const [name, edit, msg] of [
+    ['the date', (c) => { c.created = '2020-01-01T00:00:00.000Z'; }, 'Wrong passphrase'],
+    ['the kind', (c) => { c.passphraseKind = 'own'; }, 'Wrong passphrase'],
+    ['weaker settings', (c) => { c.kdf.m = 8; }, 'outside the allowed range'],
+    ['the version', (c) => { c.v = 2; }, 'not one this version understands'],
+  ]) {
+    const c = JSON.parse(KEEP); edit(c); config = JSON.stringify(c);
+    await A.goto(URL0);
+    if (msg === 'Wrong passphrase') { await A.getByLabel('Passphrase').fill(PASS); await btn(A, 'Unlock').click(); }
+    ok(await sees(A, msg), `a config file with ${name} edited does not open`);
+  }
+  config = '{ broken';
+  await A.goto(URL0);
+  ok(await sees(A, 'is damaged'), 'a damaged config file is reported, not taken for "no setup"');
+  config = KEEP;
+  fake.private = false;
+  await A.goto(URL0);
+  await A.getByLabel('Passphrase').fill(PASS);
+  await btn(A, 'Unlock').click();
+  ok(await sees(A, 'The files repo is public'), 'a public files repo is refused at unlock');
+  fake.private = true;
+  noUnderscore = true;
+  const N = await computer();
+  await N.goto(URL0);
+  await N.getByLabel('Passphrase').fill(PASS);
+  await btn(N, 'Unlock').click();
+  await N.getByText('could not start the lock').waitFor({ timeout: 30000 });
+  ok(true, 'a site without .nojekyll fails with a plain message, not silently');
+  noUnderscore = false;
+  await N.context().close();
+});
+
+// ================================================================ drop and pick up
+const B = await computer();
+await part('drop on A, pick up on B', async () => {
+  await unlock(A);
+  await shot(A, '07-drop');
+  const before = messages().length;
+  await dropIt(A, 'tax papers', [F('invoice.pdf', '%PDF-1.7 pretend\x00'), F('notes.txt', 'hello from A\n'), F('empty.txt', '')]);
+  ok(messages().length === before + 1 && messages()[0] === 'drop: tax papers (3 files)', 'a drop of three files is one commit');
+  ok(content('tax papers/notes.txt').toString() === 'hello from A\n', 'the file arrived as it was');
+  ok(readme().includes('`tax papers`') && readme().includes('`invoice.pdf`'), 'the README lists the drop');
+  await unlock(B);
+  await view(B);
+  const card = await openDrop(B, 'tax papers');
+  ok(/not picked up/.test(await card.innerText()) && /expires in 7 days/.test(await card.innerText()), 'B sees the drop, not picked up, with its expiry');
+  const d = await download(B, () => btn(B, 'Download notes.txt').click());
+  ok(d.name === 'notes.txt' && d.bytes.toString() === 'hello from A\n', 'B downloads the same bytes with only the passphrase typed');
+  ok(await until(async () => /1 of 3 downloaded/.test(await card.innerText())), 'the download is noted');
+  await shot(B, '08-view');
+  const z = await download(B, () => btn(B, 'Download all').click());
+  ok(z.name === 'tax papers.zip' && z.bytes.readUInt32LE(0) === 0x04034b50, 'a whole drop downloads as one .zip');
+  ok(await until(() => Object.keys(index().drops['tax papers'].got).length === 3) && await until(async () => /picked up/.test(await card.innerText()) && !/not picked/.test(await card.innerText())), 'when everything was downloaded the drop counts as picked up');
+  ok(await until(() => readme().includes('picked up')), 'the README says so too');
+  fake.set.corrupt = fake.files().get('tax papers/notes.txt');
+  await btn(B, 'Download notes.txt').click();
+  ok(await sees(B, 'arrived damaged'), 'a damaged download is refused');
+  fake.set = {};
+  await dropIt(A, '', [F('x.txt', 'x')]).catch(() => {});
+  ok(paths().some((p) => /^\d{4}-\d\d-\d\d_\d{4}\/x\.txt$/.test(p)), 'an empty name becomes the date and time');
+});
+
+await part('names and doubles', async () => {
+  await dropIt(A, '../.git', [F('CON.txt', '1'), F('a:b?.txt', '2')]);
+  ok(paths().includes('---git/-CON.txt') || paths().includes('--/-CON.txt') || paths().some((p) => /git\/-CON\.txt$/.test(p)), 'unsafe names are cleaned', paths().join());
+  await dropIt(A, '__proto__', [F('p.txt', 'p')]);
+  ok(Object.prototype.hasOwnProperty.call(index().drops, '__proto__'), 'a drop named __proto__ is only a name');
+  await dropIt(A, 'README.md', [F('r.txt', 'r')]);
+  ok(paths().includes('README.md-drop/r.txt') && readme().startsWith('# dropnest files'), 'a drop named README.md does not touch the list');
+  await dropIt(A, '![x](http://e.vil) `tick', [F('n.txt', 'n')]);
+  ok(/- `` ?!\[x\]\(http-/.test(readme()), 'a name cannot become a link in the README', readme().split('\n').find((l) => l.includes('vil')));
+  await A.getByLabel('Name this drop').fill('TAX papers');
+  await pickFiles(A, [F('Notes.txt', 'second')]);
+  await btn(A, 'Drop').click();
+  ok(await sees(A, '"tax papers" already exists with 3 files'), 'an existing name asks first');
+  ok(!paths().some((p) => p.includes('Notes')), 'nothing was saved before the second press');
+  await btn(A, 'Add to "tax papers"').click();
+  await sees(A, 'Dropped 1 file');
+  const twin = paths().filter((p) => /^tax papers\/notes/i.test(p));
+  ok(twin.length === 2 && twin.some((p) => /Notes_\d{6}\.txt$/.test(p)), 'the same file name keeps both, with the time added', twin.join());
+  const d = index().drops['tax papers'];
+  ok(Object.keys(d.got).length === 3 && !/`tax papers`.*picked up/.test(readme()), 'after adding, the drop is not fully picked up any more');
+  await fake.outsider('afile', utf8('top level'));
+  await A.getByLabel('Name this drop').fill('afile');
+  await pickFiles(A, [F('q.txt', 'q')]);
+  await btn(A, 'Drop').click();
+  ok(await sees(A, 'is already the name of a file'), 'a folder cannot take the name of a file');
+  await btn(A, 'Clear').click();
+});
+
+await part('two devices, lost answers, failures', async () => {
+  fake.set.overtake = 1;
+  await dropIt(A, 'race', [F('mine.txt', 'mine')]);
+  ok(paths().includes('race/mine.txt') && paths().some((p) => p.startsWith('elsewhere/')), 'when another device saves first, both saves survive');
+  fake.set.overtake = 9;
+  await A.getByLabel('Name this drop').fill('hopeless');
+  await pickFiles(A, [F('h.txt', 'h')]);
+  await btn(A, 'Drop').click();
+  await A.getByText('did not go through after 4 tries').waitFor({ timeout: 40000 });
+  ok(!paths().includes('hopeless/h.txt'), 'after 4 tries it stops and says so');
+  fake.set = {};
+  await btn(A, 'Continue').click();
+  await sees(A, 'into "hopeless"');
+  ok(paths().includes('hopeless/h.txt'), 'and can be continued');
+  ok(!fake.forced, 'no save was ever forced');
+  let n = messages().length;
+  fake.set.loseAnswer = true;
+  await dropIt(A, 'lost answer', [F('once.txt', '1')]);
+  ok(messages().length === n + 1 && paths().filter((p) => p.startsWith('lost answer/')).length === 1, 'a save whose answer got lost is not done twice');
+  n = messages().length;
+  fake.set = { loseAnswer: true, stale: 0 };
+  const realHandle = fake.handle.bind(fake);
+  fake.handle = async (...a) => { const lost = fake.set.loseAnswer; const x = await realHandle(...a); if (lost && !fake.set.loseAnswer) fake.set.stale = 2; return x; };
+  await dropIt(A, 'lost and stale', [F('once.txt', '1')]);
+  fake.handle = realHandle;
+  ok(messages().length === n + 1 && paths().filter((p) => p.startsWith('lost and stale/')).length === 1, 'not even when GitHub still shows the old state for a while', paths().filter((p) => p.startsWith('lost and')).join());
+  n = fake.log.filter((l) => l.startsWith('POST') && l.endsWith('/git/blobs')).length;
+  fake.set = { blobOk: 2, blobFail: 3 };
+  await A.getByLabel('Name this drop').fill('shaky');
+  await pickFiles(A, [F('1.txt', 'one'), F('2.txt', 'two'), F('3.txt', 'three')]);
+  await btn(A, 'Drop').click();
+  await sees(A, 'GitHub has a problem on its side');
+  ok(!paths().some((p) => p.startsWith('shaky/')), 'a failed upload saves nothing');
+  await btn(A, 'Continue').click();
+  await sees(A, 'into "shaky"');
+  const sent = fake.log.filter((l) => l.startsWith('POST') && l.endsWith('/git/blobs')).length - n;
+  ok(sent === 2 + 3 + 1, 'continuing does not send again what already arrived', String(sent));
+  fake.set.wrongSha = true;
+  await A.getByLabel('Name this drop').fill('receipt');
+  await pickFiles(A, [F('w.txt', 'w')]);
+  await btn(A, 'Drop').click();
+  ok(await sees(A, 'did not arrive as it was sent'), 'a wrong receipt from GitHub stops the drop');
+  await btn(A, 'Clear').click();
+  fake.set = { limit: true };
+  await A.getByLabel('Name this drop').fill('limit');
+  await pickFiles(A, [F('w.txt', 'w')]);
+  await btn(A, 'Drop').click();
+  ok(await sees(A, 'asks for a pause'), 'GitHub\'s request limit has its own message');
+  fake.set = { cut: 99 };
+  await btn(A, 'Drop').click();
+  ok(await sees(A, 'No connection to GitHub'), 'a lost connection has its own message');
+  fake.set = { truncated: true };
+  await btn(A, 'Drop').click();
+  ok(await sees(A, 'too large for GitHub to list'), 'a cut-short file list stops every change');
+  fake.set = {};
+  fake.private = false;
+  await btn(A, 'Drop').click();
+  ok(await sees(A, 'The files repo is public'), 'a repo that became public locks the page before a save');
+  fake.private = true;
+});
+
+await part('text, folders, secrets', async () => {
+  await unlock(A);
+  await A.getByLabel('Name this drop').fill('words');
+  await A.getByLabel('Or send text').fill('<b>bold?</b> just text');
+  await btn(A, 'Drop').click();
+  await sees(A, 'into "words"');
+  ok(paths().some((p) => /^words\/text_\d{6}\.txt$/.test(p)), 'typed text becomes a text file');
+  await view(A);
+  let card = await openDrop(A, 'words');
+  await card.getByRole('button', { name: /^Copy text_/ }).click();
+  await sees(A, 'Copied.');
+  ok(await A.evaluate(() => navigator.clipboard.readText()) === '<b>bold?</b> just text', 'one press copies a text drop');
+  await card.getByRole('button', { name: /^Preview text_/ }).click();
+  ok(await card.locator('pre').textContent() === '<b>bold?</b> just text' && await card.locator('pre b').count() === 0, 'text is shown as text, never as markup');
+  await A.getByRole('tab', { name: 'Drop your files' }).click();
+  await A.evaluate(() => {
+    const t = new DataTransfer();
+    t.setData('text/plain', 'https://example.com/page');
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true, cancelable: true }));
+  });
+  await A.getByLabel('Name this drop').fill('a link');
+  await btn(A, 'Drop').click();
+  await sees(A, 'into "a link"');
+  ok(paths().some((p) => /^a link\/link_\d{6}\.txt$/.test(p)), 'a pasted link becomes a link file');
+
+  const dir = join(ROOT, 'dev', '.tmp', 'project');
+  const { rmSync, writeFileSync } = await import('node:fs');
+  mkdirSync(join(dir, '.git'), { recursive: true });
+  mkdirSync(join(dir, 'src', 'deep'), { recursive: true });
+  writeFileSync(join(dir, '.git', 'config'), 'x');
+  writeFileSync(join(dir, '.env'), 'KEY=1');
+  writeFileSync(join(dir, 'src', 'deep', 'a.js'), 'let a;');
+  await A.getByLabel('Choose a folder').setInputFiles(dir);
+  ok(await sees(A, '1 file inside a .git folder left out'), 'a .git folder is left out');
+  ok(await sees(A, 'These look like keys or passwords'), 'files that look like secrets are pointed out');
+  await shot(A, '09-summary');
+  await btn(A, 'Leave out project/.env').click();
+  await A.getByLabel('Name this drop').fill('code');
+  await btn(A, 'Drop').click();
+  await sees(A, 'into "code"');
+  ok(paths().filter((p) => p.startsWith('code/')).join() === 'code/project/src/deep/a.js', 'a folder keeps its structure');
+  rmSync(join(ROOT, 'dev', '.tmp'), { recursive: true, force: true });
+
+  await A.evaluate(() => {
+    const t = new DataTransfer();
+    t.items.add(new File(['dragged'], 'dragged.txt'));
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true }));
+  });
+  ok(await sees(A, 'dragged.txt'), 'files can be dropped anywhere on the page');
+  await btn(A, 'Clear').click();
+});
+
+await part('preview', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const wav = Buffer.concat([Buffer.from('RIFF\x24\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\0\x01\0\0', 'latin1'), Buffer.alloc(256, 128)]);
+  await dropIt(A, 'looks', [F('dot.png', png), F('photo.png', '<!doctype html><script>window.pwned=1</script>'), F('page.html', '<script>window.pwned=1</script>'), F('pic.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="window.pwned=1"/>'), F('beep.wav', wav), F('doc.pdf', '%PDF-1.7\n\0')]);
+  await view(A);
+  const card = await openDrop(A, 'looks');
+  const row = (n) => card.locator('.files > li', { hasText: n });
+  const pre = async (n) => { await row(n).getByRole('button', { name: 'Preview' }).click(); };
+  await pre('dot.png');
+  ok(await until(() => row('dot.png').locator('img').evaluate((i) => i.naturalWidth === 1).catch(() => false)), 'a picture is shown');
+  await pre('beep.wav');
+  ok(await until(() => row('beep.wav').locator('audio').evaluate((a) => a.duration > 0).catch(() => false)), 'a sound file plays in the built-in player');
+  for (const n of ['photo.png', 'page.html', 'pic.svg', 'doc.pdf']) {
+    await pre(n);
+    ok(await row(n).getByText('No preview for this kind of file').waitFor().then(() => true), `${n}: no preview`);
+  }
+  ok(await A.evaluate(() => window.pwned) === undefined, 'no dropped file ran any code');
+  await shot(A, '10-preview');
+});
+
+await part('keep, expiry, removal, search', async () => {
+  let card = await openDrop(A, 'race');
+  await card.getByRole('button', { name: 'Keep', exact: true }).click();
+  await sees(A, '"race" is kept');
+  ok(index().drops.race.keep === true, 'Keep is saved in the repo');
+  // Make some drops look old.
+  const ix = index();
+  for (const n of ['race', 'shaky', 'words']) ix.drops[n].created = new Date(Date.now() - 8 * 86400000).toISOString();
+  await fake.outsider('.dropnest/index.json', utf8(JSON.stringify(ix)));
+  await btn(A, 'Refresh').click();
+  await sees(A, '2 drops expired');
+  ok(paths().includes('shaky/1.txt'), 'expired drops are listed, not removed by themselves');
+  await shot(A, '11-expired');
+  await btn(A, 'Remove expired drops').click();
+  ok(paths().includes('shaky/1.txt'), 'removal needs a second press');
+  await A.getByRole('button', { name: /Remove 2 drops for good/ }).click();
+  await sees(A, 'Git history still keeps a copy');
+  ok(!paths().some((p) => /^(shaky|words)\//.test(p)) && paths().includes('race/mine.txt'), 'expired drops go, a kept one stays');
+  ok(!index().drops.shaky && !readme().includes('shaky'), 'their records go in the same commit');
+
+  card = await openDrop(A, 'hopeless');
+  const d = await download(A, () => card.getByRole('button', { name: 'Download, then remove' }).click());
+  ok(d.name === 'h.txt' && paths().includes('hopeless/h.txt'), '"Download, then remove" downloads first and asks');
+  await A.waitForTimeout(400);
+  await btn(A, 'It is there. Remove this drop').click();
+  await sees(A, 'Removed "hopeless"');
+  ok(!paths().includes('hopeless/h.txt'), 'and removes after the second press');
+
+  await A.getByLabel('Offer to remove').evaluate(() => {});
+  await A.getByRole('tab', { name: 'Drop your files' }).click();
+  await A.getByLabel('Offer to remove').check();
+  await dropIt(A, 'once', [F('o.txt', 'o')]);
+  await view(A);
+  card = await openDrop(A, 'once');
+  await download(A, () => btn(A, 'Download o.txt').click());
+  ok(await sees(A, '1 drop expired: once'), 'a "remove after pickup" drop is offered for removal once downloaded');
+
+  // Something new arrives in a drop that is open on the screen; Delete must not take it along.
+  card = await openDrop(A, 'lost answer');
+  await fake.outsider('lost answer/new.txt', utf8('arrived later'));
+  await card.getByRole('button', { name: 'Delete this drop' }).click();
+  await card.getByRole('button', { name: /^Delete it/ }).click();
+  await sees(A, 'Removed "lost answer"');
+  ok(paths().includes('lost answer/new.txt') && !paths().includes('lost answer/once.txt'), 'deleting takes only what was on the screen');
+
+  await A.getByLabel('Search names').fill('INVOICE');
+  ok(await until(async () => await A.locator('article').count() === 1) && await sees(A, 'invoice.pdf'), 'search finds a file name');
+  await A.getByLabel('Search names').fill('<img src=x>');
+  ok(await sees(A, 'No folder or file name contains "<img src=x>"') && await A.locator('.drops img').count() === 0, 'search text is shown as text');
+  await A.getByLabel('Search names').fill('');
+});
+
+await part('picked up means this very content', async () => {
+  await A.getByRole('tab', { name: 'Drop your files' }).click();
+  await A.getByLabel('Offer to remove').check();
+  await dropIt(A, 'swap', [F('a.txt', 'old a'), F('b.txt', 'b')]);
+  await view(A);
+  await openDrop(A, 'swap');
+  await download(A, () => btn(A, 'Download a.txt').click());
+  await until(() => Object.keys(index().drops.swap.got).length === 1);
+  const li = A.locator('.files > li', { has: btn(A, 'Download a.txt') });
+  await li.getByRole('button', { name: /^Delete: / }).click();
+  await li.getByRole('button', { name: /^Delete it/ }).click();
+  await sees(A, 'Removed "a.txt"');
+  await dropIt2(A, 'swap', [F('a.txt', 'NEW a')]);
+  await view(A);
+  const card = await openDrop(A, 'swap');
+  await download(A, () => btn(A, 'Download b.txt').click());
+  await until(() => index().drops.swap.got['swap/b.txt']);
+  await A.waitForTimeout(500);
+  ok(/1 of 2 downloaded/.test(await card.innerText()) && !(await A.locator('.warn p', { hasText: /expired: .*swap/ }).isVisible()), 'a new file under an old name does not count as downloaded', await card.innerText());
+  await download(A, () => btn(A, 'Download a.txt').click());
+  await A.locator('.warn p', { hasText: /expired: .*swap/ }).waitFor();
+  await btn(A, 'Remove expired drops').dblclick();
+  await A.waitForTimeout(500);
+  ok(paths().includes('swap/a.txt'), 'a double-click does not pass the second press');
+  await fake.outsider('swap/late.txt', utf8('nobody saw this'));
+  await A.getByRole('button', { name: /^Remove .* for good/ }).click();
+  await until(async () => !(await A.getByText('Saving…').isVisible()));
+  await until(() => !paths().includes('once/o.txt'), 3000);
+  ok(paths().includes('swap/late.txt'), 'a file that arrived after pickup is not removed with the drop');
+
+  await fake.outsider('swap/late.txt', utf8('changed again'));
+  await A.getByRole('tab', { name: 'Drop your files' }).click();
+  await view(A);
+  await fake.outsider('race/mine.txt', utf8('changed elsewhere'));
+  const race = await openDrop(A, 'race');
+  await race.getByRole('button', { name: 'Delete this drop' }).click();
+  await race.getByRole('button', { name: /^Delete it/ }).click();
+  ok(await sees(A, 'another device had already changed this drop') && paths().includes('race/mine.txt'), 'it does not say "Removed" when nothing was removed');
+  const again = await openDrop(A, 'race');
+  await again.getByRole('button', { name: /^(Keep|Stop keeping)$/ }).focus();
+  await A.keyboard.press('Enter');
+  await sees(A, /"race" (is kept|expires again)/);
+  ok(await until(() => A.evaluate(() => document.activeElement.textContent === 'race')), 'the keyboard stays at the drop after an action');
+
+  await A.getByRole('tab', { name: 'Drop your files' }).click();
+  await A.evaluate(() => {
+    const t = new DataTransfer(); t.setData('text/plain', 'cell'); t.items.add(new File(['x'], 'image.png', { type: 'image/png' }));
+    document.getElementById('text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true, cancelable: true }));
+  });
+  ok(!(await A.getByText('pasted_').isVisible()), 'text copied from an office program is not turned into a picture');
+});
+
+await part('damage and rewritten history', async () => {
+  await view(A);
+  const good = content('.dropnest/index.json');
+  const n = messages().length;
+  let i = 0;
+  for (const bad of ['{ no', '[]', '{"v":2}', '{"v":1,"drops":[],"split":{}}', '{"v":1,"drops":{},"split":{"a/b":{"size":1,"parts":"x"}}}']) {
+    await fake.outsider('.dropnest/index.json', utf8(bad)); i++;
+    await btn(A, 'Refresh').click();
+    if (await A.getByText('is damaged. Nothing was changed').first().waitFor().then(() => true)) passed++;
+    await A.getByRole('tab', { name: 'Drop your files' }).click();
+    await view(A).catch(() => {});
+  }
+  ok(messages().length === n + i, 'a damaged index (5 shapes) is refused and never replaced by an empty one');
+  await fake.outsider('.dropnest/index.json', good);
+  await btn(A, 'Refresh').click();
+  await until(async () => !(await A.getByText('is damaged').first().isVisible().catch(() => false)));
+  ok(!(await A.getByText('history of the files repo was rewritten').isVisible()), 'normal outside saves give no history warning');
+  fake.head = await fake.addCommit(fake.files(), 'fresh start', null);
+  await dropIt(A, 'after the rewrite', [F('x', 'x')]);
+  await view(A);
+  ok(await sees(A, 'history of the files repo was rewritten'), 'a rewritten history gives a warning, even after another drop');
+});
+
+await part('large files in parts', async () => {
+  tweak = { MAX_WHOLE: 100000, PART: 40000, MAX_FILE: 300000 };
+  await unlock(A);
+  const big = Buffer.from(Array.from({ length: 130001 }, (_, i) => (i * 7 + (i >> 8)) & 255));
+  await dropIt(A, 'big', [F('movie.bin', big), F('small.txt', 's')]);
+  ok(paths().filter((p) => p.startsWith('big/movie.bin.dnpart/')).join() === [1, 2, 3, 4].map((n) => `big/movie.bin.dnpart/00${n}`).join(), 'a large file is stored in parts');
+  await view(A);
+  const card = await openDrop(A, 'big');
+  ok(/2 files/.test(await card.innerText()) && !/dnpart/.test(await card.innerText()), 'it shows as one file');
+  const d = await download(A, () => btn(A, 'Download movie.bin').click());
+  ok(d.bytes.equals(big), 'and downloads as the same bytes');
+  await dropIt2(A, 'big', [F('movie.bin', 'other')]);
+  ok(paths().some((p) => /^big\/movie_\d{6}\.bin$/.test(p)), 'its name counts as taken');
+  await view(A);
+  await openDrop(A, 'big');
+  const li = A.locator('.files > li', { has: A.getByText('movie.bin', { exact: true }) });
+  await li.getByRole('button', { name: /^Delete: / }).click();
+  await li.getByRole('button', { name: /^Delete it/ }).click();
+  await sees(A, 'Removed "movie.bin"');
+  ok(!paths().some((p) => p.includes('.dnpart')) && !index().split['big/movie.bin'], 'deleting it removes every part');
+  await A.getByRole('tab', { name: 'Drop your files' }).click();
+  await pickFiles(A, [F('huge.txt', Buffer.alloc(300001, 'abc '))]);
+  ok(await sees(A, 'The largest file dropnest accepts'), 'a file over the limit is refused with both sizes');
+  await btn(A, 'Try compressing into one .zip').click();
+  await sees(A, 'Press Drop to send it');
+  await A.getByLabel('Name this drop').fill('squeezed');
+  await btn(A, 'Drop').click();
+  await sees(A, 'into "squeezed"');
+  ok(paths().includes('squeezed/files.zip') && readme().includes('`huge.txt`'), 'compressing makes it fit, and the README lists what is inside');
+  await view(A);
+  const z = await openDrop(A, 'squeezed');
+  await z.getByRole('button', { name: /^Open / }).click();
+  const got = await download(A, () => z.locator('.files .files li').getByRole('button', { name: 'Download' }).click());
+  ok(got.name === 'huge.txt' && got.bytes.length === 300001, 'the archive opens in the page and gives the original file back');
+  tweak = { MAX_UPLOADS: 2 };
+  await unlock(A);
+  await pickFiles(A, [F('1', '1'), F('2', '2'), F('3', '3')]);
+  ok(await sees(A, 'needs 3 uploads, and one drop can have 2'), 'too many files for one drop is said before uploading');
+  await btn(A, 'Drop').click();
+  await A.waitForTimeout(300);
+  ok(!paths().some((p) => p.endsWith('/3')), 'and nothing is sent');
+  await shot(A, '12-compress');
+});
+async function dropIt2(page, folder, files) {
+  await page.getByRole('tab', { name: 'Drop your files' }).click();
+  await page.getByLabel('Name this drop').fill(folder);
+  await pickFiles(page, files);
+  await btn(page, 'Drop').click();
+  await btn(page, `Add to "${folder}"`).click();
+  await sees(page, 'Dropped 1 file');
+}
+
+await part('lock rules', async () => {
+  const hide = (page, hidden) => page.evaluate((v) => {
+    Object.defineProperty(document, 'hidden', { value: v, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await unlock(A);
+  await hide(A, true);
+  ok(await sees(A, 'Locked because the page was hidden'), 'hiding the page locks it');
+  await unlock(A);
+  await A.evaluate(() => { HTMLInputElement.prototype.click = () => {}; });
+  await btn(A, 'Choose files').click();
+  await hide(A, true); await hide(A, false);
+  ok(await A.getByRole('tab', { name: 'Drop your files' }).isVisible(), 'an open file chooser (as on a phone) does not lock it');
+  await hide(A, true);
+  ok(await sees(A, 'Locked because the page was hidden'), 'after that, hiding locks again');
+  await unlock(A);
+  fake.set.saveDelay = 1200;
+  await A.getByLabel('Name this drop').fill('slow');
+  await pickFiles(A, [F('s1', '1'), F('s2', '2')]);
+  await btn(A, 'Drop').click();
+  await sees(A, 'Sending 1 of 2');
+  await hide(A, true);
+  await A.waitForTimeout(300);
+  ok(await A.getByRole('progressbar').isVisible(), 'a running upload is not cut off by hiding the page');
+  ok(await until(() => paths().includes('slow/s2'), 15000), 'it finishes');
+  ok(await sees(A, 'Locked because the page was hidden'), 'and then the page locks');
+  await unlock(A);
+  await A.getByLabel('Name this drop').fill('stopped');
+  await pickFiles(A, [F('s1', '1'), F('s2', '2')]);
+  await btn(A, 'Drop').click();
+  await sees(A, 'Sending 1 of 2');
+  await btn(A, 'Lock').click();
+  await sees(A, 'You pressed Lock');
+  fake.set.saveDelay = 0; // an upload that went on would now finish at once
+  await A.waitForTimeout(3000);
+  ok(!paths().some((p) => p.startsWith('stopped/')), 'Lock stops an upload on its way');
+  fake.set = {};
+  await unlock(A);
+  await dropIt(A, 'zip me', [F('1.bin', Buffer.alloc(2.4e7, 'abcdefg')), F('2.bin', Buffer.alloc(2.4e7, 'hijklmn'))]);
+  await view(A);
+  await openDrop(A, 'zip me');
+  let late = 0;
+  A.on('download', () => { late++; });
+  // Press Lock in the very moment the packing starts.
+  await A.evaluate(() => {
+    const o = new MutationObserver(() => {
+      if (!document.body.textContent.includes('Putting them into one .zip')) return;
+      o.disconnect();
+      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Lock').click();
+    });
+    o.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await btn(A, 'Download all').click();
+  await sees(A, 'You pressed Lock');
+  await A.waitForTimeout(3000);
+  ok(late === 0, 'nothing is saved to disk after Lock');
+  tweak = { WAIT_MS: 1500, IDLE_MS: 4000 };
+  await unlock(A);
+  fake.set.getDelay = 30000;
+  await A.getByRole('tab', { name: /^View/ }).click();
+  await A.getByText('minutes without use').waitFor({ timeout: 25000 });
+  ok(true, 'a connection that hangs does not hold the page open');
+  fake.set = {};
+  tweak = { IDLE_MS: 2500 };
+  await unlock(A);
+  ok(await sees(A, 'minutes without use'), 'the page locks when it is not used');
+  await unlock(A);
+  fake.set.saveDelay = 500;
+  await A.getByLabel('Name this drop').fill('paused');
+  await pickFiles(A, [F('s1', '1'), F('s2', '2'), F('s3', '3')]);
+  await btn(A, 'Drop').click();
+  await btn(A, 'Pause').click();
+  await A.getByText('minutes without use').waitFor({ timeout: 10000 });
+  ok(!paths().some((p) => p.startsWith('paused/')), 'a paused upload does not keep the page open');
+  fake.set = {}; tweak = {};
+  await unlock(A);
+  fake.set.deny = true;
+  await A.getByRole('tab', { name: /^View/ }).click();
+  ok(await sees(A, 'expired or was revoked'), 'a revoked token locks the page and says why');
+  fake.set = {};
+  await unlock(A);
+  const store = await A.evaluate(async () => [localStorage.length, sessionStorage.length, document.cookie, (await indexedDB.databases()).length, (await caches.keys()).length].join());
+  ok(store === '0,0,,0,0', 'nothing is in the browser\'s storage', store);
+  await A.goto('about:blank');
+  await A.goBack();
+  ok(await sees(A, 'Unlock your nest'), 'the back button does not bring back an unlocked page');
+});
+
+await part('check my setup', async () => {
+  await unlock(A);
+  await btn(A, 'Check my setup').click();
+  await sees(A, 'Site files match their list');
+  const t = await A.locator('.checks').innerText();
+  const sums = readFileSync(join(ROOT, 'SHA256SUMS'), 'utf8').trim().split('\n').length;
+  ok(new RegExp(`All ${sums} files match`).test(t), 'the site\'s files match SHA256SUMS', t.slice(-300));
+  ok(!/: failed/.test(t) && (t.match(/: look at this/g) || []).length === 1 && /HTTPS: look at this/.test(t), 'every other check passes (this computer has no HTTPS)', t);
+  await shot(A, '13-checks');
+  fake.set.wide = true;
+  tweak = { PREVIEW_CHARS: 5 };
+  await btn(A, 'Check my setup').click();
+  await sees(A, 'These differ or are missing: settings.js');
+  ok(/other private repo, such as test-owner\/diary/.test(await A.locator('.checks').innerText()), 'a changed site file and a token that reaches too much are found');
+});
+
+await part('guards', async () => {
+  const P = await computer();
+  await P.goto(URL0);
+  await P.route('http://localhost:4180/framer', (r) => r.fulfill({ contentType: 'text/html', body: `<iframe src="${URL0}" width=600 height=400></iframe>` }));
+  await P.goto('http://localhost:4180/framer');
+  ok(await P.frameLocator('iframe').getByText('does not run inside another page').waitFor().then(() => true), 'the page refuses to run in a frame');
+  await P.goto(URL0);
+  await P.evaluate(async () => { await navigator.serviceWorker.register('./sw-test.js'); await navigator.serviceWorker.ready; });
+  await P.goto(URL0);
+  ok(await sees(P, 'A background script was found and removed') && await until(async () => await P.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length) === 0), 'a leftover background script is removed and reported');
+  await P.close();
+  const H = await computer();
+  await H.route('http://plain.example/**', async (r) => {
+    const f = new URL(r.request().url()).pathname.replace('/dropnest/', '') || 'index.html';
+    await r.fulfill({ body: readFileSync(join(ROOT, f)), contentType: f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : 'text/html' });
+  });
+  await H.goto('http://plain.example/dropnest/');
+  ok(await H.getByText('This address is not protected').waitFor().then(() => true), 'plain HTTP is refused');
+  await H.close();
+  // The sealed frame cannot reach the token's address or the page.
+  const Z = await computer();
+  await Z.goto(URL0);
+  await Z.locator('iframe').waitFor({ state: 'attached' });
+  const frame = await until(() => Z.frames().find((f) => f.url().includes('kdf-frame'))) && Z.frames().find((f) => f.url().includes('kdf-frame'));
+  const n = problems.length;
+  const tries = await frame.evaluate(async () => {
+    const r = [];
+    let stopped = 0;
+    document.addEventListener('securitypolicyviolation', () => { stopped++; });
+    try { await fetch('https://api.github.com/'); r.push('fetch'); } catch { /* blocked */ }
+    try { parent.document.title; r.push('parent'); } catch { /* blocked */ }
+    try { localStorage.length; r.push('storage'); } catch { /* blocked */ }
+    try { const w = new WebSocket('wss://api.github.com/'); await new Promise((ok) => { w.onerror = ok; w.onopen = () => { r.push('socket'); ok(); }; }); } catch { /* blocked */ }
+    await new Promise((ok) => { setTimeout(ok, 200); });
+    return r.join() || `${stopped} stopped by the policy`;
+  });
+  problems.length = n;
+  ok(tries === '2 stopped by the policy', 'the sealed frame reaches no network, page or storage', tries);
+  await Z.close();
+});
+
+await part('setup on a github.io address', async () => {
+  const keep = config;
+  config = null;
+  const G = await computer();
+  lastPage = G;
+  fake.set = { siteRepo: 'dropnest', wideSite: true };
+  await G.goto('https://test-owner.github.io/dropnest/');
+  await btn(G, 'This is my site').click();
+  ok(await G.getByLabel('Owner (your').inputValue() === 'test-owner', 'the owner is read from the address');
+  await G.getByLabel('Name of the files repo').fill('dropnest');
+  await btn(G, 'Next').click();
+  ok(await sees(G, 'This is the public site repo'), 'the site repo is refused as the files repo');
+  await G.getByLabel('Name of the files repo').fill(who.repo);
+  await btn(G, 'Next').click();
+  await G.getByLabel('Token', { exact: true }).fill(who.token);
+  await btn(G, 'Check the token').click();
+  ok(await sees(G, 'the code of this very page'), 'a token that can change the site itself is pointed out');
+  await G.getByLabel('Token', { exact: true }).fill('github_pat_other');
+  await btn(G, 'Check the token').click();
+  await sees(G, 'expired or was revoked');
+  fake.set = { siteRepo: 'dropnest', getDelay: 400 };
+  await G.getByLabel('Token', { exact: true }).fill(who.token);
+  await btn(G, 'Check the token').click();
+  ok(await G.getByRole('button', { name: 'Change' }).nth(1).isDisabled(), 'nothing can be changed while the token is being checked');
+  await G.getByText('How do you want to unlock?').waitFor();
+  fake.set = {};
+  await generated(G);
+  await finishSetup(G);
+  await btn(G, 'Is it in place?').click();
+  await G.locator('#pass').fill(PASS);
+  await btn(G, 'Unlock').click();
+  await btn(G, 'Check my setup').click();
+  await sees(G, 'cannot change this site');
+  const t = await G.locator('.checks').innerText();
+  ok(!/: (failed|look at this)/.test(t), 'on an HTTPS address every check passes', t);
+  await btn(G, 'Lock').click();
+  await btn(G, 'Token expired or passphrase lost? Run setup again').waitFor();
+  await G.locator('#pass').fill(PASS);
+  await btn(G, 'Unlock').click();
+  await btn(G, 'Token expired or passphrase lost? Run setup again').click();
+  await G.waitForTimeout(3000);
+  ok(await sees(G, 'Set up again') && await G.getByRole('tab').count() === 0, 'an unlock under way does not jump over the setup screen');
+  await G.context().close();
+  config = keep;
+});
+
+await part('demo mode', async () => {
+  const D = await computer();
+  lastPage = D;
+  const api0 = fake.log.length;
+  const seen = [];
+  D.on('request', (r) => { if (r.url().includes('api.github.com')) seen.push(r.url()); });
+  await D.goto(URL0 + '?demo=1');
+  ok(await sees(D, 'This is a demo'), 'the demo is labelled');
+  await dropIt(D, 'try', [F('t.txt', 'demo text')]);
+  await view(D);
+  await openDrop(D, 'try');
+  const d = await download(D, () => btn(D, 'Download t.txt').click());
+  ok(d.bytes.toString() === 'demo text', 'drop and download work in the demo');
+  await shot(D, '14-demo');
+  ok(seen.length === 0 && fake.log.length === api0, 'the demo never calls GitHub');
+  await btn(D, 'Lock').click();
+  ok(await sees(D, 'The demo is locked'), 'the demo can be locked');
+  await D.context().close();
+});
+
+await part('file encryption', async () => {
+  fake.reset();
+  const E = await computer();
+  lastPage = E;
+  await toLockStep(E);
+  await generated(E);
+  await E.getByLabel('Encrypt files and their names').check();
+  ok(await sees(E, 'the files are lost for good'), 'the cost of encryption is said first');
+  await finishSetup(E);
+  const first = { config, pass: PASS };
+  await unlock(E);
+  await dropIt(E, 'secret plans', [F('plan.txt', 'meet at noon'), F('empty.bin', '')]);
+  const all = paths().map((p) => p + '\n' + content(p).toString('latin1')).join('\n') + messages().join();
+  ok(!/secret plans|plan\.txt|meet at noon/.test(all), 'GitHub sees no name and no content');
+  ok(paths().filter((p) => /^\.dropnest\/data\/[0-9a-f]{32}$/.test(p)).length === 2, 'pieces have random names');
+  await view(E);
+  await openDrop(E, 'secret plans');
+  const d = await download(E, () => btn(E, 'Download plan.txt').click());
+  ok(d.bytes.toString() === 'meet at noon', 'the file opens again');
+  await until(() => messages()[0] === 'downloaded from');
+  // Swap the two stored pieces.
+  const [p1, p2] = paths().filter((p) => p.startsWith('.dropnest/data/'));
+  const b1 = content(p1); const b2 = content(p2);
+  await fake.outsider(p1, b2); await fake.outsider(p2, b1);
+  await btn(E, 'Refresh').click();
+  await E.waitForTimeout(500);
+  await openDrop(E, 'secret plans');
+  await btn(E, 'Download plan.txt').click();
+  ok(await sees(E, 'does not open with this setup\'s file key'), 'pieces cannot be swapped between files');
+  await fake.outsider(p1, b1); await fake.outsider(p2, b2);
+  await fake.outsider('old/payslip.txt', utf8('plain'));
+
+  await btn(E, 'Lock').click();
+  await toLockStep(E);
+  await generated(E);
+  const fresh = PASS;
+  await E.getByLabel('Encrypt files and their names').uncheck();
+  await btn(E, 'Lock the token').click();
+  ok(await sees(E, 'This repo holds encrypted files. Tick'), 'setup does not leave encrypted files behind without a word');
+  await E.getByLabel('Encrypt files and their names').check();
+  await btn(E, 'Lock the token').click();
+  ok(await sees(E, 'Type the old passphrase'), 'and asks for the old passphrase');
+  await E.getByLabel('Old passphrase').fill(first.pass);
+  await btn(E, 'Lock the token').click();
+  ok(await sees(E, 'This is the same token as in the old setup'), 'a new setup needs a new token');
+  // An encrypted setup of another repo: its key must not be accepted here.
+  const good = { name: 'dropnest-config.json', mimeType: 'application/json', buffer: Buffer.from(first.config) };
+  await E.getByLabel('Old config file').setInputFiles({ ...good, buffer: Buffer.from(KEEP) });
+  await E.getByLabel('Old passphrase').fill(plainPass);
+  await btn(E, 'Lock the token').click();
+  ok(await sees(E, 'Pick the config file of the setup that encrypted this repo'), 'the wrong old setup is refused, with a way on');
+  fake.token = 'github_pat_second0TOKEN';
+  await E.getByRole('button', { name: 'Change' }).nth(2).click();
+  await E.getByLabel('Token', { exact: true }).fill(fake.token);
+  await btn(E, 'Check the token').click();
+  await E.getByText('How do you want to unlock?').waitFor();
+  await E.getByLabel('Old config file').setInputFiles(good);
+  await E.getByLabel('Old passphrase').fill(first.pass);
+  if (await E.getByLabel('Still keep a readable list').isVisible()) await E.getByLabel('Still keep a readable list').check();
+  await finishSetup(E);
+  await unlock(E, fresh);
+  await view(E);
+  await openDrop(E, 'secret plans');
+  const d2 = await download(E, () => btn(E, 'Download plan.txt').click());
+  ok(d2.bytes.toString() === 'meet at noon', 'a new setup carries the file key over');
+  await dropIt(E, 'named', [F('n.txt', 'hush')]);
+  ok(readme().includes('`named`') && !paths().some((p) => p.startsWith('named/')), 'the README list can be turned on');
+  fake.token = who.token;
+  await E.context().close();
+});
+
+await part('passkey', async () => {
+  fake.reset();
+  config = null;
+  const K = await computer();
+  lastPage = K;
+  const cdp = await K.context().newCDPSession(K);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await toLockStep(K);
+  await K.getByRole('radio', { name: /Use a passkey/ }).check();
+  await finishSetup(K);
+  const c = JSON.parse(config);
+  ok(c.passphraseKind === 'passkey' && !c.kdf && c.passkey.credId, 'a passkey config holds no passphrase lock');
+  await K.goto(URL0);
+  ok(await sees(K, 'Check the address bar'), 'the passkey screen shows the warnings too');
+  await btn(K, 'Unlock with your passkey').click();
+  await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
+  await dropIt(K, 'keyed', [F('k.txt', 'k')]);
+  ok(paths().includes('keyed/k.txt'), 'a passkey unlocks and the token works');
+  await btn(K, 'Lock').click();
+  config = JSON.stringify({ ...c, created: '2020-01-01T00:00:00.000Z' });
+  await K.goto(URL0);
+  await btn(K, 'Unlock with your passkey').click();
+  ok(await sees(K, 'does not fit this config file'), 'an edited passkey config does not open');
+  config = JSON.stringify(c);
+  await cdp.send('WebAuthn.clearCredentials', { authenticatorId });
+  await K.goto(URL0);
+  await btn(K, 'Unlock with your passkey').click();
+  await K.locator('.note.bad').waitFor({ timeout: 70000 });
+  ok(await btn(K, 'Token expired or passphrase lost? Run setup again').isVisible(), 'without the passkey there is a way back to setup');
+  await K.context().close();
+});
+
+await part('the page for testing the real GitHub', async () => {
+  fake.reset();
+  const T = await computer();
+  lastPage = T;
+  await T.goto(URL0 + 'dev/real-test.html');
+  await T.getByLabel('Owner').fill(who.owner);
+  await T.getByLabel('Throwaway repo').fill(who.repo);
+  await T.getByLabel('Throwaway token').fill(who.token);
+  await btn(T, 'Run the core tests').click();
+  await sees(T, 'Done. Copy the results.');
+  const t = await T.locator('#out').textContent();
+  ok(/too late: 422/.test(t) && /same bytes: true/.test(t) && !t.includes('stopped') && !t.includes(who.token), 'it runs from start to end and never shows the token', t);
+  await T.context().close();
+});
+
+await part('pictures', async () => {
+  fake.reset();
+  config = KEEP;
+  const M = await computer({ viewport: { width: 375, height: 740 }, colorScheme: 'dark' });
+  await toTokenStep(M); await shot(M, '20-phone-token');
+  await toLockStep(M); await M.waitForTimeout(500); await shot(M, '21-phone-lock');
+  await unlock(M, plainPass); await shot(M, '22-phone-drop');
+  await dropIt(M, 'holiday photos and a very long name that has to wrap somewhere', [F('a-really-long-file-name-without-any-spaces-that-goes-on-and-on-and-on.jpeg', 'x'), F('b.txt', 'y')]);
+  await view(M); await openDrop(M, 'holiday photos and a very long name that has to wrap somewhere'); await shot(M, '23-phone-view');
+  await btn(M, 'Check my setup').click(); await sees(M, 'Site files match'); await shot(M, '24-phone-checks');
+  const wide = await M.evaluate(() => document.documentElement.scrollWidth);
+  ok(wide <= 375, 'nothing runs off a phone screen', String(wide));
+});
+
+ok(A.outside.filter((u) => !u.startsWith('about:')).length === 0 && B.outside.length === 0, 'the page asked no other address', A.outside.join());
+ok(problems.length === 0, 'no error in the browser\'s console', problems.slice(0, 5).join(' || '));
+await browser.close();
+site.closeAllConnections?.(); site.close();
+api.closeAllConnections?.(); api.close();
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

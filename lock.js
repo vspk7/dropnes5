@@ -1,0 +1,187 @@
+// Locking and unlocking the GitHub token. The cryptography is Argon2id (frozen library, in the
+// sealed frame) and the browser's own AES-256-GCM. Nothing here is homemade.
+import { S } from './settings.js';
+import { b64, fromUtf8, h, hex, rand, unb64, utf8 } from './util.js';
+
+const PAD = 1024;
+const BAD_FILE = 'This config file is not one this version understands. Run setup again.';
+const fail = (msg) => { throw new Error(msg); };
+
+// ---- passphrase to key, in the sealed frame ----
+
+let framePromise = null;
+let nextId = 1;
+
+export function loadFrame() {
+  framePromise ||= new Promise((ok, no) => {
+    const frame = h('iframe', { title: 'key calculation', hidden: true, 'aria-hidden': 'true' });
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.src = './kdf-frame.html#' + encodeURIComponent(location.origin);
+    const timer = setTimeout(() => {
+      done();
+      frame.remove();
+      framePromise = null;
+      no(new Error('This browser could not start the lock. Use a current version of Chrome, Edge, Firefox or Safari. If this is a new site, check that the empty file .nojekyll is in the site repo.'));
+    }, 20000);
+    const onMsg = (e) => {
+      if (e.source !== frame.contentWindow || e.data?.type !== 'ready') return;
+      done();
+      ok(frame);
+    };
+    const done = () => { clearTimeout(timer); removeEventListener('message', onMsg); };
+    addEventListener('message', onMsg);
+    document.body.append(frame);
+  });
+  return framePromise;
+}
+
+async function argon(pw, kdf, onProgress) {
+  const frame = await loadFrame();
+  const id = nextId++;
+  return new Promise((ok, no) => {
+    const onMsg = (e) => {
+      if (e.source !== frame.contentWindow || e.data?.id !== id) return;
+      if (e.data.type === 'progress') { onProgress?.(e.data.p); return; }
+      removeEventListener('message', onMsg);
+      if (e.data.type === 'key' && e.data.key instanceof Uint8Array && e.data.key.length === 32) ok(e.data.key);
+      else no(new Error('The key could not be made on this device: ' + (e.data.message || 'unknown reason')));
+    };
+    addEventListener('message', onMsg);
+    // A sandboxed frame has no address of its own, so "*" is the only target that reaches it.
+    frame.contentWindow.postMessage({ type: 'derive', id, pw, salt: unb64(kdf.salt), m: kdf.m, t: kdf.t }, '*');
+    pw.fill(0);
+  });
+}
+
+// The text is tidied the same way at setup and at unlock.
+export function tidy(text, kind) {
+  const s = text.normalize('NFKC').trim().replace(/\s+/g, ' ');
+  return kind === 'generated' ? s.toLowerCase() : s;
+}
+
+function checkKdf(k) {
+  const r = S.KDF_RANGE;
+  if (!k || k.alg !== 'argon2id' || typeof k.salt !== 'string') fail(BAD_FILE);
+  if (!Number.isInteger(k.m) || !Number.isInteger(k.t) || k.p !== 1
+    || k.m < r.mMin || k.m > r.mMax || k.t < r.tMin || k.t > r.tMax) {
+    fail('The config file has lock settings outside the allowed range. Do not use it.');
+  }
+}
+
+// ---- passkey to key ----
+
+export const passkeyPossible = () => typeof PublicKeyCredential === 'function';
+
+async function passkeyKey(secret) {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: utf8('dropnest-passkey|1') }, base, 256);
+  secret.fill(0);
+  return new Uint8Array(bits);
+}
+
+async function askPasskey(credId, salt) {
+  const cred = await navigator.credentials.get({ publicKey: {
+    challenge: rand(32),
+    allowCredentials: [{ type: 'public-key', id: credId }],
+    userVerification: 'required',
+    extensions: { prf: { eval: { first: salt } } },
+  } });
+  const first = cred?.getClientExtensionResults()?.prf?.results?.first;
+  return first ? new Uint8Array(first) : null;
+}
+
+export async function makePasskey() {
+  const salt = rand(32);
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: rand(32),
+    rp: { name: 'dropnest' },
+    user: { id: rand(16), name: 'dropnest', displayName: 'dropnest' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+    extensions: { prf: { eval: { first: salt } } },
+  } });
+  const credId = new Uint8Array(cred.rawId);
+  const got = cred.getClientExtensionResults()?.prf?.results?.first;
+  // Some devices only answer when asked a second time.
+  const secret = got ? new Uint8Array(got) : await askPasskey(credId, salt);
+  if (!secret) {
+    fail('This device cannot use a passkey for locking. A passkey named "dropnest" was made; you can delete it in your passkey settings. Choose a passphrase instead.');
+  }
+  return { passkey: { credId: b64(credId), salt: b64(salt) }, secret };
+}
+
+// ---- the config file ----
+
+// Everything readable in the file is bound into the lock, so editing any of it makes unlock fail.
+function bound(c) {
+  const head = ['dropnest', c.v, c.setupId, c.created, c.passphraseKind];
+  return utf8((c.passphraseKind === 'passkey'
+    ? [...head, c.passkey.credId, c.passkey.salt]
+    : [...head, c.kdf.m, c.kdf.t, c.kdf.p, c.kdf.salt]).join('|'));
+}
+
+const aesKey = (raw, use) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [use]);
+
+// secret: { token, owner, repo, expires, fileKey?, readmeList? }
+// how: { kind: 'generated' | 'own', passphrase } or { kind: 'passkey', passkey, secret }
+export async function sealConfig(secret, how, onProgress) {
+  const c = { v: 1, setupId: hex(rand(8)), created: new Date().toISOString(), passphraseKind: how.kind };
+  let raw;
+  if (how.kind === 'passkey') {
+    c.passkey = how.passkey;
+    raw = await passkeyKey(how.secret);
+  } else {
+    c.kdf = { alg: 'argon2id', ...S.KDF, salt: b64(rand(16)) };
+    raw = await argon(utf8(tidy(how.passphrase, how.kind)), c.kdf, onProgress);
+  }
+  const text = utf8(JSON.stringify({ ...secret, setupId: c.setupId }));
+  if (text.length > PAD) fail('The repo name or token is too long.');
+  const plain = new Uint8Array(PAD).fill(32);
+  plain.set(text);
+  const iv = rand(12);
+  const key = await aesKey(raw, 'encrypt');
+  raw.fill(0);
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(c) }, key, plain);
+  plain.fill(0);
+  text.fill(0);
+  c.cipher = { alg: 'AES-256-GCM', iv: b64(iv), data: b64(new Uint8Array(data)) };
+  return c;
+}
+
+export function checkConfig(c) {
+  if (!c || c.v !== 1 || typeof c.setupId !== 'string' || typeof c.created !== 'string'
+    || c.cipher?.alg !== 'AES-256-GCM' || typeof c.cipher.iv !== 'string' || typeof c.cipher.data !== 'string') fail(BAD_FILE);
+  if (c.passphraseKind === 'passkey') {
+    if (typeof c.passkey?.credId !== 'string' || typeof c.passkey?.salt !== 'string') fail(BAD_FILE);
+  } else if (c.passphraseKind === 'generated' || c.passphraseKind === 'own') checkKdf(c.kdf);
+  else fail(BAD_FILE);
+  return c;
+}
+
+export async function openConfig(c, passphrase, onProgress) {
+  checkConfig(c);
+  const isKey = c.passphraseKind === 'passkey';
+  let raw;
+  if (isKey) {
+    const secret = await askPasskey(unb64(c.passkey.credId), unb64(c.passkey.salt));
+    if (!secret) fail('The passkey answered, but without the secret dropnest needs.');
+    raw = await passkeyKey(secret);
+  } else {
+    raw = await argon(utf8(tidy(passphrase, c.passphraseKind)), c.kdf, onProgress);
+  }
+  const key = await aesKey(raw, 'decrypt');
+  raw.fill(0);
+  let plain;
+  try {
+    plain = new Uint8Array(await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: unb64(c.cipher.iv), additionalData: bound(c) }, key, unb64(c.cipher.data)));
+  } catch {
+    fail(isKey ? 'The passkey does not fit this config file. The file was changed or belongs to another setup.'
+      : 'Wrong passphrase. If you are sure it is right, the config file may have been changed.');
+  }
+  const out = JSON.parse(fromUtf8(plain));
+  plain.fill(0);
+  if (out.setupId !== c.setupId) fail('The config file does not match its own lock. Do not use it.');
+  return out;
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>dropnest: real GitHub test</title>
+<link rel="stylesheet" href="../style.css">
+<script type="module" src="./real-test.js"></script>
+</head>
+<body>
+<div id="page">
+<section class="sheet">
+<h1>Test the real GitHub</h1>
+<p>This measures how the real GitHub answers. Use a <strong>throwaway, empty, private repo</strong> and a throwaway token for that repo only ("Contents: Read and write"). Delete both afterwards.</p>
+<div class="field"><label for="o">Owner</label><input id="o" type="text" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label for="r">Throwaway repo</label><input id="r" type="text" autocomplete="off" spellcheck="false"></div>
+<div class="field"><label for="t">Throwaway token</label><input id="t" type="password" autocomplete="off"></div>
+<div class="row"><button id="core" type="button">Run the core tests</button><button id="sizes" type="button" class="quiet">Test file sizes (uploads about 170 MB)</button></div>
+<p id="note" class="note" role="status"></p>
+<pre id="out" tabindex="0" hidden></pre>
+<button id="copy" type="button" class="quiet" hidden>Copy the results</button>
+</section>
+</div>
+</body>
+</html>

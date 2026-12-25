@@ -1,0 +1,127 @@
+// One set of checks, used by setup and by "Check my setup".
+// Each check gives { name, ok: true | false | null, text }. Null means it could not be decided.
+import { S } from './settings.js';
+import { checkPrivate, startRepo } from './store.js';
+import { count, day, sha256hex, sleep, utf8 } from './util.js';
+
+const line = (name, ok, text) => ({ name, ok, text });
+
+// The site's own owner and repo, read from a github.io address.
+export function siteRepo() {
+  const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
+  if (!m) return null;
+  const first = location.pathname.split('/').filter(Boolean)[0];
+  return { owner: m[1], repo: first && !/\.html?$/i.test(first) ? decodeURIComponent(first) : `${m[1]}.github.io` };
+}
+
+export async function checkRepo(s) {
+  const info = await checkPrivate(s); // a public repo stops everything
+  return { info, line: line('Files repo is private', true, `${s.gh.owner}/${s.gh.repo} can be opened only by people you added.`) };
+}
+
+// Saving is the only honest proof that the token may save. In an empty repo this writes the
+// first README; otherwise it sends a tiny piece that no commit ever names.
+export async function checkWrite(s, info) {
+  if (!(await s.gh.head(info.default_branch || 'main'))) await startRepo(s);
+  for (let i = 0; ; i++) {
+    try { await s.gh.putBlob(utf8('dropnest check\n')); break; } catch (e) {
+      if (e.kind !== 'conflict' || i >= 3) throw e; // a repo started a moment ago may still look empty
+      await sleep(700);
+    }
+  }
+  return line('Token can save', true, 'GitHub accepted a test save.');
+}
+
+export async function checkReach(s) {
+  const name = 'Token reaches only this repo';
+  try {
+    const site = siteRepo();
+    if (site && await s.gh.canWrite(site.owner, site.repo)) {
+      return line(name, false, `It can also change ${site.owner}/${site.repo}, the code of this very page. Make a new token with "Only select repositories" and pick only the files repo.`);
+    }
+    const own = `${s.gh.owner}/${s.gh.repo}`.toLowerCase();
+    const others = (await s.gh.reach()).filter((r) => r.private && r.full_name.toLowerCase() !== own);
+    return others.length
+      ? line(name, false, `It can also see ${count(others.length, 'other private repo')}, such as ${others[0].full_name}. Make a new token with "Only select repositories" and pick only the files repo.`)
+      : line(name, true, site ? 'It sees no other private repo and cannot change this site.' : 'It sees no other private repo. Whether it can change public repos was not checked.');
+  } catch (e) {
+    if (e.kind === 'locked' || e.kind === 'auth') throw e;
+    return line(name, null, 'GitHub did not answer this question. Look at the token\'s settings on GitHub yourself.');
+  }
+}
+
+export async function people(s) {
+  try { return (await s.gh.people()).map((p) => p.login); } catch (e) {
+    if (e.kind === 'locked' || e.kind === 'auth') throw e;
+    return null;
+  }
+}
+
+// GitHub sends the expiry date with its answers, but may not let a web page read it.
+// Then the date typed at setup is used.
+export function daysLeft(s) {
+  const t = Date.parse(String(s.gh.expires || '').replace(/ (UTC|[+-]\d{4})$/, (m, z) => (z === 'UTC' ? 'Z' : z)).replace(' ', 'T'));
+  const until = Number.isNaN(t) ? Date.parse(s.expires) : t;
+  if (Number.isNaN(until)) return null;
+  return { days: Math.ceil((until - Date.now()) / 86400000), date: day(new Date(until)) };
+}
+
+export async function fetchConfig() {
+  const r = await fetch(S.CONFIG, { cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`The site answered ${r.status} for dropnest-config.json. Try again in a moment.`);
+  return r.json();
+}
+
+async function siteFiles() {
+  const name = 'Site files match their list';
+  const r = await fetch('./SHA256SUMS', { cache: 'no-store' });
+  if (!r.ok) return line(name, null, 'The list SHA256SUMS is missing from the site.');
+  const rows = (await r.text()).trim().split('\n').map((l) => l.split(/ {2}/));
+  const wrong = [];
+  for (const [want, path] of rows) {
+    const f = await fetch('./' + path, { cache: 'no-store' });
+    if (!f.ok || await sha256hex(await f.arrayBuffer()) !== want) wrong.push(path);
+  }
+  return { ...line(name, !wrong.length, wrong.length
+    ? `These differ or are missing: ${wrong.join(', ')}.`
+    : `All ${rows.length} files match. A site changed by an attacker could fake this line, so compare the list below with the official release.`), rows };
+}
+
+export async function checkAll(s) {
+  const out = [];
+  const step = async (name, run) => {
+    try { out.push(await run()); } catch (e) {
+      if (e.kind === 'locked' || e.kind === 'auth' || e.kind === 'public') throw e;
+      out.push(line(name, false, e.message));
+    }
+  };
+  const { info, line: priv } = await checkRepo(s);
+  out.push(priv);
+  await step('Token can save', () => checkWrite(s, info));
+  await step('Token reaches only this repo', () => checkReach(s));
+  const left = daysLeft(s);
+  out.push(line('Token lifetime', left ? left.days > 7 : null, left
+    ? `${count(left.days, 'day')} left (until ${left.date}).` + (left.days > 7 ? '' : ' Make a new token and run setup again soon.')
+    : 'The end date is not known. You can see it in the token\'s settings on GitHub.'));
+  const who = await people(s);
+  out.push(line('Who can open the files repo', who ? true : null, who ? `${count(who.length, 'person', 'people')}: ${who.join(', ')}.` : 'GitHub did not say.'));
+  const web = location.protocol === 'https:';
+  out.push(line('Page came over HTTPS', web || null, web
+    ? 'Yes, this time. Also turn on "Enforce HTTPS" in the site repo\'s Pages settings; the page cannot see that switch.'
+    : 'No. The page is running on your own computer, where that is fine.'));
+  if (!s.demo) {
+    await step('Config file belongs to this setup', async () => {
+      const c = await fetchConfig();
+      const ok = c?.setupId === s.setupId;
+      return line('Config file belongs to this setup', ok, ok ? 'Yes.' : 'The site now serves a different config file. If you just ran setup again, this is normal: lock and unlock.');
+    });
+    out.push(line('Kind of lock', s.kind === 'own' ? null : true, {
+      generated: 'A generated passphrase. It cannot be weak.',
+      own: 'A passphrase you made up. It passed the checks, but someone who knows you might still guess it.',
+      passkey: 'A passkey. It answers only on this web address.',
+    }[s.kind]));
+  }
+  await step('Site files match their list', siteFiles);
+  return out;
+}
