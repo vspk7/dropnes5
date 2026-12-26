@@ -14,6 +14,17 @@ export const field = (label, input, hint) => h('div', { class: 'field' },
 export const input = (id, more) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', ...more });
 
 // A button with a status line. It cannot run twice at once.
+// A box for secret text with a Show button. hide() covers it again.
+export function secretField(label, box, hint) {
+  const b = h('button', { type: 'button', class: 'quiet', 'aria-label': `Show: ${label}`, onclick: () => set(box.type === 'password') }, 'Show');
+  function set(on) {
+    box.type = on ? 'text' : 'password';
+    b.textContent = on ? 'Hide' : 'Show';
+    b.setAttribute('aria-label', `${b.textContent}: ${label}`);
+  }
+  return { hide: () => set(false), el: h('div', { class: 'field' }, h('label', { for: box.id }, label), h('div', { class: 'row join' }, box, b), hint ? h('p', { class: 'small' }, hint) : null) };
+}
+
 // scope() gives the part of the page that must not change meanwhile.
 export function runButton(label, run, cls, scope) {
   const note = h('p', { class: 'note', role: 'status' });
@@ -200,7 +211,7 @@ export function setupScreen(oldConfig) {
         fill(area, words,
           h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: roll }, 'Give me another')),
           h('p', {}, 'Write it on paper or save it in a password manager now. Do not take a screenshot.'),
-          field('Type it back, to prove you have it', again));
+          secretField('Type it back, to prove you have it', again).el);
       } else if (kind === 'own') {
         fill(area,
           h('p', { class: 'warn' }, 'The locked token is public. Anyone can try guesses against it with no limit, and your passphrase is the only protection. The checks cannot know what is personal to you: avoid names, places and quotes that people connect with you.'),
@@ -222,7 +233,7 @@ export function setupScreen(oldConfig) {
         h('details', { open: done.sealed }, h('summary', {}, 'I already have encrypted files in this repo'),
           h('p', {}, 'Then this setup needs the old key. ', oldConfig ? 'It is taken from the config file that is on the site now. If another setup encrypted this repo, pick its config file here.' : 'Pick your old dropnest-config.json.'),
           field('Old config file', oldFile),
-          field('Old passphrase (leave empty for a passkey)', oldPass)),
+          secretField('Old passphrase (leave empty for a passkey)', oldPass).el),
       ] : null);
     }
     async function fileKey(say) {

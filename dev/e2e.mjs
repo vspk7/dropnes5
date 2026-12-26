@@ -112,7 +112,7 @@ async function finishSetup(page) {
 async function generated(page) {
   await page.waitForFunction(() => document.querySelector('.words')?.textContent.split(' ').length === 6);
   PASS = await page.locator('.words').textContent();
-  await page.getByLabel('Type it back').fill(PASS);
+  await page.locator('#again').fill(PASS);
 }
 async function unlock(page, pass = PASS) {
   lastPage = page;
@@ -191,7 +191,7 @@ await part('setup and token checks', async () => {
   await btn(A, 'Give me another').click();
   ok(await A.locator('.words').textContent() !== first, '"Give me another" gives other words');
   await shot(A, '03-lock');
-  await A.getByLabel('Type it back').fill(first);
+  await A.locator('#again').fill(first);
   await btn(A, 'Lock the token').click();
   ok(await sees(A, 'not the same as the six words'), 'the words must be typed back');
 
@@ -1088,13 +1088,13 @@ await part('file encryption', async () => {
   await E.getByLabel('Encrypt files and their names').check();
   await btn(E, 'Lock the token').click();
   ok(await sees(E, 'Type the old passphrase'), 'and asks for the old passphrase');
-  await E.getByLabel('Old passphrase').fill(first.pass);
+  await E.locator('#oldpass').fill(first.pass);
   await btn(E, 'Lock the token').click();
   ok(await sees(E, 'This is the same token as in the old setup'), 'a new setup needs a new token');
   // An encrypted setup of another repo: its key must not be accepted here.
   const good = { name: 'dropnest-config.json', mimeType: 'application/json', buffer: Buffer.from(first.config) };
   await E.getByLabel('Old config file').setInputFiles({ ...good, buffer: Buffer.from(KEEP) });
-  await E.getByLabel('Old passphrase').fill(plainPass);
+  await E.locator('#oldpass').fill(plainPass);
   await btn(E, 'Lock the token').click();
   ok(await sees(E, 'Pick the config file of the setup that encrypted this repo'), 'the wrong old setup is refused, with a way on');
   fake.token = 'github_pat_second0TOKEN';
@@ -1103,7 +1103,7 @@ await part('file encryption', async () => {
   await btn(E, 'Check the token').click();
   await E.getByText('How do you want to unlock?').waitFor();
   await E.getByLabel('Old config file').setInputFiles(good);
-  await E.getByLabel('Old passphrase').fill(first.pass);
+  await E.locator('#oldpass').fill(first.pass);
   if (await E.getByLabel('Still keep a readable list').isVisible()) await E.getByLabel('Still keep a readable list').check();
   await finishSetup(E);
   await unlock(E, fresh);
@@ -1162,10 +1162,14 @@ await part('words and a passkey together', async () => {
   await K.goto(URL0);
   ok(await sees(K, 'Unlock your nest') && !(await btn(K, 'Unlock with your passkey').isVisible()), 'without a passkey there is no passkey button');
   await btn(K, 'Add a passkey for quick unlock').click();
-  await K.getByLabel('Your passphrase').fill('not the right words');
+  await K.locator('#oldwords').fill('not the right words');
+  await btn(K, 'Show: Your passphrase').click();
+  ok(await K.locator('#oldwords').getAttribute('type') === 'text' && await btn(K, 'Hide: Your passphrase').isVisible(), 'Show makes the typed passphrase readable');
+  await shot(K, '22-show');
   await btn(K, 'Continue').click();
   ok(await sees(K, 'Wrong passphrase'), 'adding a passkey needs the passphrase');
-  await K.getByLabel('Your passphrase').fill(plainPass);
+  ok(await K.locator('#oldwords').getAttribute('type') === 'password', 'and it is covered again afterwards');
+  await K.locator('#oldwords').fill(plainPass);
   await btn(K, 'Continue').click();
   await btn(K, 'Make the passkey').click();
   await btn(K, 'Test the passkey').click();
@@ -1207,10 +1211,10 @@ await part('words and a passkey together', async () => {
   await K.locator('.words').waitFor();
   await shot(K, '19-new-words');
   const fresh = await K.locator('.words').textContent();
-  await K.getByLabel('Type it back').fill('something else');
+  await K.locator('#again').fill('something else');
   await btn(K, 'Lock with these words').click();
   ok(await sees(K, 'not the same as the six words'), 'the new words must be typed back');
-  await K.getByLabel('Type it back').fill(fresh);
+  await K.locator('#again').fill(fresh);
   await btn(K, 'Lock with these words').click();
   await btn(K, 'Download dropnest-config.json').waitFor({ timeout: 40000 });
   config = await take();

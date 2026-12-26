@@ -4,7 +4,7 @@ import { route, show, wordmark } from './app.js';
 import { makePasskey, openConfig, openWithPasskey, passkeyKey, sealConfig, tidy, withPasskey } from './lock.js';
 import { loadLists, pickWords } from './passphrase.js';
 import { S } from './settings.js';
-import { field, input, placeConfig, runButton } from './setup.js';
+import { input, placeConfig, runButton, secretField } from './setup.js';
 import { fill, h } from './util.js';
 
 function screen(title, ...intro) {
@@ -41,10 +41,12 @@ export function addPasskeyScreen(config) {
     h('p', {}, 'Do this only on your own device. The passkey is saved on it, or in the account that stores your passkeys, such as Google or iCloud. Whoever can use that can open dropnest.'),
     config.backup ? h('p', { class: 'warn' }, 'There is a passkey already. The new one takes its place.') : null);
   const pass = input('oldwords', { type: 'password' });
-  p.step(false, field('Your passphrase', pass), p.button('Continue', async (say) => {
+  const box = secretField('Your passphrase', pass);
+  p.step(false, box.el, p.button('Continue', async (say) => {
     if (!pass.value.trim()) throw new Error('Type your passphrase first.');
     const typed = pass.value;
     pass.value = '';
+    box.hide();
     const secret = await openConfig(config, typed, (x) => say(`Making the key… ${Math.round(x * 100)}%`));
     // Each question to the passkey starts with a press, because some browsers insist on that.
     p.step(true, p.button('Make the passkey', async (say2) => {
@@ -76,7 +78,7 @@ export function newWordsScreen(config) {
     p.step(true, shown,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: roll }, 'Give me another')),
       h('p', {}, 'Write it on paper or save it in a password manager now. Do not take a screenshot.'),
-      field('Type it back, to prove you have it', again),
+      secretField('Type it back, to prove you have it', again).el,
       p.button('Lock with these words', async (say2) => {
         if (tidy(again.value, 'generated') !== words) throw new Error('What you typed back is not the same as the six words.');
         const next = await sealConfig(secret, { kind: 'generated', passphrase: words }, (x) => say2(`Locking… ${Math.round(x * 100)}%`));
