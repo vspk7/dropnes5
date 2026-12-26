@@ -1,9 +1,10 @@
 // Start here. Guards first, then: setup, unlock, or the main screen.
 import { FakeGitHub } from './fake-github.js';
 import { makeGitHub } from './github.js';
-import { checkConfig, loadFrame, openConfig } from './lock.js';
+import { checkConfig, loadFrame, openConfig, openWithPasskey, passkeyPossible } from './lock.js';
 import { fetchConfig } from './checks.js';
 import { mainScreen } from './main.js';
+import { addPasskeyScreen, newWordsScreen } from './passkey.js';
 import { begin, setOnLock, watch } from './session.js';
 import { setupScreen } from './setup.js';
 import { checkPrivate, dropFiles, importFileKey, newJob } from './store.js';
@@ -87,14 +88,17 @@ function unlockScreen(config, why) {
     seen.textContent = box.type === 'password' ? 'Show' : 'Hide';
   } }, 'Show');
   const go = h('button', { type: 'submit' }, isKey ? 'Unlock with your passkey' : 'Unlock');
+  const both = !isKey && !!config.backup && passkeyPossible();
+  const quick = both ? h('button', { type: 'button', class: 'quiet', onclick: (e) => unlock(e, true) }, 'Unlock with your passkey') : null;
   const note = h('p', { class: 'note', role: 'status' }, why);
   let running = false;
 
-  async function unlock(e) {
+  async function unlock(e, withKey = isKey) {
     e.preventDefault();
-    if (running || (!isKey && !box.value.trim())) return;
+    if (running || (!withKey && !box.value.trim())) return;
     running = true;
     go.disabled = true;
+    if (quick) quick.disabled = true;
     note.className = 'note';
     const typed = box.value;
     box.value = '';
@@ -102,11 +106,11 @@ function unlockScreen(config, why) {
     seen.textContent = 'Show';
     let s = null;
     try {
-      note.textContent = isKey ? 'Waiting for your passkey…' : 'Making the key…';
-      const secret = await openConfig(config, typed, (p) => { note.textContent = `Making the key… ${Math.round(p * 100)}%`; });
+      note.textContent = withKey ? 'Waiting for your passkey…' : 'Making the key…';
+      const secret = withKey && !isKey ? (await openWithPasskey(config)).secret : await openConfig(config, typed, (p) => { note.textContent = `Making the key… ${Math.round(p * 100)}%`; });
       note.textContent = 'Asking GitHub…';
       s = {
-        gh: makeGitHub(secret), setupId: secret.setupId, expires: secret.expires, kind: config.passphraseKind,
+        gh: makeGitHub(secret), setupId: secret.setupId, expires: secret.expires, kind: config.passphraseKind, both: !!config.backup,
         readmeList: !!secret.readmeList, fileKey: secret.fileKey ? await importFileKey(unb64(secret.fileKey)) : null,
       };
       await checkPrivate(s);
@@ -119,8 +123,9 @@ function unlockScreen(config, why) {
       note.className = 'note bad';
       note.textContent = err.name === 'NotAllowedError' ? 'The passkey was cancelled or did not answer.' : err.message;
       go.disabled = false;
+      if (quick) quick.disabled = false;
       running = false;
-      if (!isKey) box.focus();
+      if (!withKey) box.focus();
     }
   }
 
@@ -128,10 +133,12 @@ function unlockScreen(config, why) {
     h('h1', {}, 'Unlock your nest'),
     h('form', { onsubmit: unlock, autocomplete: 'off' },
       isKey ? null : [h('label', { for: 'pass' }, 'Passphrase'), h('div', { class: 'row join' }, box, seen)],
-      h('div', { class: 'row' }, go), note),
+      h('div', { class: 'row' }, go, quick), note),
     limits(false),
     h('p', { class: 'small' }, `Config last changed on ${when(config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`),
     h('div', { class: 'row small' },
+      isKey || !passkeyPossible() ? null : h('button', { type: 'button', class: 'link', onclick: () => addPasskeyScreen(config) }, config.backup ? 'Replace the passkey' : 'Add a passkey for quick unlock'),
+      both ? h('button', { type: 'button', class: 'link', onclick: () => newWordsScreen(config) }, 'Passphrase forgotten? Make new words with your passkey') : null,
       h('button', { type: 'button', class: 'link', onclick: () => setupScreen(config) }, 'Token expired or passphrase lost? Run setup again'))));
   if (!isKey) { box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
 }

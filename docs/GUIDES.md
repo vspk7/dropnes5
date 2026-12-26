@@ -14,9 +14,18 @@ walked through on a real account.
 Your files stay where they are. If file encryption is on, setup asks for the old passphrase so
 the file key can be carried over.
 
+## Add a passkey for quick unlock
+
+On the unlock screen choose "Add a passkey for quick unlock", type your passphrase, make the passkey
+and test it. Then put the new `dropnest-config.json` on the site. No new token is needed, and the
+passphrase keeps working. Do this only on your own device.
+
 ## The passphrase is lost
 
-Same steps as above. The files are not affected, **unless file encryption was on**: then nobody
+If you added a passkey: on the unlock screen choose "Passphrase forgotten? Make new words with your
+passkey", write the new words down, and put the new `dropnest-config.json` on the site.
+
+Without a passkey: same steps as for an ended token. The files are not affected, **unless file encryption was on**: then nobody
 can open them any more.
 
 ## The passphrase or token may have been seen

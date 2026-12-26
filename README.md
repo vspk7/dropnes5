@@ -47,7 +47,8 @@ a stronger setup, updating.
 - "Download, then remove". Pause and continue. "Try compressing" when a drop is too big.
 - File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
 - Three locks: six random words (recommended), a passphrase of your own that passes a strength
-  check, or a passkey.
+  check, or a passkey. A passkey can also be **added beside the passphrase**, for quick unlock on
+  your own device and for making new words when the old ones are forgotten.
 - Optional: encrypt files and names before upload.
 - "Check my setup" tests the repo, the token and the site's files at any time.
 
@@ -87,7 +88,7 @@ protection**. That is why the page prefers to pick it for you.
 
 ## Check it yourself
 
-No framework and no build step: the files you read are the files that run. About 2,700 lines of
+No framework and no build step: the files you read are the files that run. About 3,000 lines of
 JavaScript, plus one frozen library in `vendor/`.
 
 - `SHA256SUMS` lists a hash of every file the site loads.

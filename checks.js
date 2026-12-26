@@ -139,7 +139,7 @@ export async function checkAll(s) {
       generated: 'A generated passphrase. It cannot be weak.',
       own: 'A passphrase you made up. It passed the checks, but someone who knows you might still guess it.',
       passkey: 'A passkey. It answers only on this web address.',
-    }[s.kind]));
+    }[s.kind] + (s.kind === 'passkey' ? '' : s.both ? ' A passkey opens it too.' : ' You can add a passkey from the unlock screen.')));
   }
   await step('Site files match their list', siteFiles);
   return out;

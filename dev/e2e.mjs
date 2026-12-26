@@ -1001,6 +1001,96 @@ await part('passkey', async () => {
   await K.context().close();
 });
 
+await part('words and a passkey together', async () => {
+  fake.reset();
+  config = KEEP; // a config file from before this feature
+  const K = await computer();
+  lastPage = K;
+  const cdp = await K.context().newCDPSession(K);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const take = async () => { const d = await download(K, () => btn(K, 'Download dropnest-config.json').click()); return d.bytes.toString(); };
+  await K.goto(URL0);
+  ok(await sees(K, 'Unlock your nest') && !(await btn(K, 'Unlock with your passkey').isVisible()), 'without a passkey there is no passkey button');
+  await btn(K, 'Add a passkey for quick unlock').click();
+  await K.getByLabel('Your passphrase').fill('not the right words');
+  await btn(K, 'Continue').click();
+  ok(await sees(K, 'Wrong passphrase'), 'adding a passkey needs the passphrase');
+  await K.getByLabel('Your passphrase').fill(plainPass);
+  await btn(K, 'Continue').click();
+  await btn(K, 'Make the passkey').click();
+  await btn(K, 'Test the passkey').click();
+  const withKey = await take();
+  await shot(K, '18-passkey');
+  await btn(K, 'Is it in place?').click();
+  ok(await sees(K, 'still serves an older config file'), 'the page notices that the old file is still served');
+  config = withKey;
+  const c = JSON.parse(withKey); const old = JSON.parse(KEEP);
+  ok(c.cipher.data === old.cipher.data && c.kdf.salt === old.kdf.salt && c.backup.credId, 'the passphrase lock is untouched, the passkey is added beside it');
+  ok(!/github_pat|test-files|test-owner/.test(withKey), 'the new file shows no token and no repo name');
+  await btn(K, 'Is it in place?').click();
+  await btn(K, 'Unlock with your passkey').click();
+  await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
+  await dropIt(K, 'by key', [F('k.txt', 'k')]);
+  ok(paths().includes('by key/k.txt'), 'the passkey unlocks');
+  await btn(K, 'Lock').click();
+  await unlock(K, plainPass);
+  ok(true, 'the passphrase still unlocks too');
+  const other = await computer();
+  await unlock(other, plainPass);
+  ok(true, 'and on a computer without the passkey');
+  await other.context().close();
+  await btn(K, 'Lock').click();
+
+  for (const [name, edit] of [['setup id', (x) => { x.setupId = 'ffffffffffffffff'; }], ['passkey salt', (x) => { x.backup.salt = x.kdf.salt; }], ['locked part', (x) => { x.backup.cipher.data = x.cipher.data; x.backup.cipher.iv = x.cipher.iv; }]]) {
+    const x = JSON.parse(withKey); edit(x); config = JSON.stringify(x);
+    await K.goto(URL0);
+    await btn(K, 'Unlock with your passkey').click();
+    ok(await sees(K, 'does not fit this config file'), `an edited ${name} does not open with the passkey`);
+  }
+  { const x = JSON.parse(withKey); x.backup = { credId: 5 }; config = JSON.stringify(x); await unlock(K, plainPass); ok(true, 'a damaged passkey part does not block the passphrase'); }
+
+  config = withKey;
+  await K.goto(URL0);
+  await btn(K, 'Passphrase forgotten? Make new words with your passkey').click();
+  ok(await sees(K, 'If someone may have seen it'), 'it says when this is not enough');
+  await btn(K, 'Confirm with your passkey').click();
+  await K.locator('.words').waitFor();
+  await shot(K, '19-new-words');
+  const fresh = await K.locator('.words').textContent();
+  await K.getByLabel('Type it back').fill('something else');
+  await btn(K, 'Lock with these words').click();
+  ok(await sees(K, 'not the same as the six words'), 'the new words must be typed back');
+  await K.getByLabel('Type it back').fill(fresh);
+  await btn(K, 'Lock with these words').click();
+  await btn(K, 'Download dropnest-config.json').waitFor({ timeout: 40000 });
+  config = await take();
+  await btn(K, 'Is it in place?').click();
+  await K.locator('#pass').fill(plainPass);
+  await btn(K, 'Unlock').click();
+  ok(await sees(K, 'Wrong passphrase'), 'the old words do not open the new file');
+  await K.locator('#pass').fill(fresh);
+  await btn(K, 'Unlock').click();
+  await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
+  await view(K);
+  ok(await sees(K, 'by key'), 'the new words open it, with the same token and the same files');
+  await btn(K, 'Lock').click();
+  await btn(K, 'Unlock with your passkey').click();
+  await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
+  ok(true, 'and the same passkey still opens it');
+  await btn(K, 'Lock').click();
+
+  tweak = { IDLE_MS: 1500 };
+  await K.goto(URL0);
+  await btn(K, 'Passphrase forgotten? Make new words with your passkey').click();
+  await btn(K, 'Confirm with your passkey').click();
+  await K.locator('.words').waitFor();
+  ok(await sees(K, 'nothing was done for a while') && await K.locator('.words').count() === 0, 'an opened token does not wait on the screen forever');
+  tweak = {};
+  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+  await K.context().close();
+});
+
 await part('the page for testing the real GitHub', async () => {
   fake.reset();
   const T = await computer();

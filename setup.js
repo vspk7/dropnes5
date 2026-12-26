@@ -8,10 +8,49 @@ import { loadLists, pickWords, weaknesses } from './passphrase.js';
 import { importFileKey, listDrops, loadState } from './store.js';
 import { b64, day, count, fill, h, rand, saveToDisk, unb64 } from './util.js';
 
-const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
-const field = (label, input, hint) => h('div', { class: 'field' },
+export const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+export const field = (label, input, hint) => h('div', { class: 'field' },
   h('label', { for: input.id }, label), input, hint ? h('p', { class: 'small' }, hint) : null);
-const input = (id, more) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', ...more });
+export const input = (id, more) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', ...more });
+
+// A button with a status line. It cannot run twice at once.
+// scope() gives the part of the page that must not change meanwhile.
+export function runButton(label, run, cls, scope) {
+  const note = h('p', { class: 'note', role: 'status' });
+  const say = (text, bad) => { note.className = bad ? 'note bad' : 'note'; note.textContent = text; };
+  const b = h('button', { type: 'button', class: cls, onclick: async () => {
+    // Nothing there can change while the answers are being checked.
+    const off = [...scope().querySelectorAll('button, input, select')].filter((x) => !x.disabled);
+    off.forEach((x) => { x.disabled = true; });
+    say('');
+    try { await run(say); } catch (e) {
+      say(e.name === 'NotAllowedError' ? 'The passkey was cancelled or did not answer.' : e.message, true);
+    } finally { off.forEach((x) => { x.disabled = false; }); }
+  } }, label);
+  return [h('div', { class: 'row' }, b), note];
+}
+
+// "Download the config file and put it on the site." The last step of every change to the lock.
+export function placeConfig(config, scope) {
+  const site = siteRepo();
+  const text = JSON.stringify(config, null, 2) + '\n';
+  return [
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => saveToDisk(new Blob([text]), 'dropnest-config.json') }, 'Download dropnest-config.json')),
+    h('ol', { class: 'plain' },
+      h('li', {}, site ? out(`https://github.com/${site.owner}/${site.repo}`, 'Open your site repo') : 'Open your site repo on GitHub', '. Choose "Add file", then "Upload files".'),
+      h('li', {}, 'Drag the file in, choose to commit directly to the branch your site uses (main or master), and commit. Its name must be exactly dropnest-config.json.'),
+      h('li', {}, 'Wait a minute or two, then press the button below. GitHub can keep serving an older copy for about 10 minutes.')),
+    runButton('Is it in place?', async (say) => {
+      const now = await fetchConfig().catch(() => null);
+      if (!now) throw new Error('The file is not there yet. Wait a minute and try again.');
+      if (now.setupId !== config.setupId || now.cipher?.iv !== config.cipher.iv || now.backup?.cipher?.iv !== config.backup?.cipher.iv) {
+        throw new Error('The site still serves an older config file. Wait a few minutes and try again.');
+      }
+      say('It is in place.');
+      route();
+    }, '', scope),
+  ];
+}
 
 export function setupScreen(oldConfig) {
   const site = siteRepo();
@@ -40,21 +79,7 @@ export function setupScreen(oldConfig) {
     if (i) { const t = steps[i].el.querySelector('h2'); t.tabIndex = -1; t.focus(); }
   }
 
-  // A button with a status line. It cannot run twice at once.
-  function action(label, run, cls) {
-    const note = h('p', { class: 'note', role: 'status' });
-    const say = (text, bad) => { note.className = bad ? 'note bad' : 'note'; note.textContent = text; };
-    const b = h('button', { type: 'button', class: cls, onclick: async () => {
-      // Nothing in the wizard can change while its answers are being checked.
-      const off = [...list.querySelectorAll('button, input, select')].filter((x) => !x.disabled);
-      off.forEach((x) => { x.disabled = true; });
-      say('');
-      try { await run(say); } catch (e) {
-        say(e.name === 'NotAllowedError' ? 'The passkey was cancelled or did not answer.' : e.message, true);
-      } finally { off.forEach((x) => { x.disabled = false; }); }
-    } }, label);
-    return [h('div', { class: 'row' }, b), note];
-  }
+  const action = (label, run, cls) => runButton(label, run, cls, () => list);
 
   // ---- 1 ----
   step('Make sure this site is yours', (el) => {
@@ -150,7 +175,7 @@ export function setupScreen(oldConfig) {
     const kinds = [
       ['generated', 'Generate a passphrase (recommended)', 'Six random words. It cannot be weak.'],
       ['own', 'Choose your own', 'It has to pass a strength check.'],
-      ['passkey', 'Use a passkey', 'Your device or security key unlocks the page. No passphrase, and a fake copy of this site cannot use it. If you lose the passkey, run setup again.'],
+      ['passkey', 'Use a passkey only', 'Your device or security key unlocks the page. No passphrase, and a fake copy of this site cannot use it. If you lose the passkey, run setup again. To have both, choose words here and add a passkey afterwards from the unlock screen.'],
     ];
     let kind = 'generated';
     const area = h('div');
@@ -260,21 +285,9 @@ export function setupScreen(oldConfig) {
 
   // ---- 5 ----
   step('Add the config file to your site', (el) => {
-    const text = JSON.stringify(done.config, null, 2) + '\n';
-    const save = () => saveToDisk(new Blob([text]), 'dropnest-config.json');
     fill(el,
       h('p', {}, 'The token is locked inside one small file. Put that file in the public site repo, next to index.html.'),
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: save }, 'Download dropnest-config.json')),
-      h('ol', { class: 'plain' },
-        h('li', {}, site ? out(`https://github.com/${site.owner}/${site.repo}`, 'Open your site repo') : 'Open your site repo on GitHub', '. Choose "Add file", then "Upload files".'),
-        h('li', {}, 'Drag the file in, choose to commit directly to the branch your site uses (main or master), and commit. Its name must be exactly dropnest-config.json.'),
-        h('li', {}, 'Wait a minute or two, then press the button below. GitHub can keep serving an older copy for about 10 minutes.')),
-      action('Is it in place?', async (say) => {
-        const now = await fetchConfig().catch(() => null);
-        if (now?.setupId !== done.config.setupId) throw new Error(now ? 'The site still serves an older config file. Wait a few minutes and try again.' : 'The file is not there yet. Wait a minute and try again.');
-        say('It is in place.');
-        route();
-      }),
+      placeConfig(done.config, () => list),
       h('h3', {}, 'Before you leave this page'),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'quiet', onclick: print }, 'Print a recovery sheet'),

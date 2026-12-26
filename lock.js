@@ -72,7 +72,8 @@ function checkKdf(k) {
 
 export const passkeyPossible = () => typeof PublicKeyCredential === 'function';
 
-async function passkeyKey(secret) {
+// Turns what the passkey answered into a key.
+export async function passkeyKey(secret) {
   const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: utf8('dropnest-passkey|1') }, base, 256);
@@ -135,18 +136,53 @@ export async function sealConfig(secret, how, onProgress) {
     c.kdf = { alg: 'argon2id', ...S.KDF, salt: b64(rand(16)) };
     raw = await argon(utf8(tidy(how.passphrase, how.kind)), c.kdf, onProgress);
   }
-  const text = utf8(JSON.stringify({ ...secret, setupId: c.setupId }));
+  c.cipher = await lockUp(secret, c.setupId, raw, bound(c));
+  raw.fill(0);
+  return c;
+}
+
+async function lockUp(secret, setupId, raw, additionalData) {
+  const text = utf8(JSON.stringify({ ...secret, setupId }));
   if (text.length > PAD) fail('The repo name or token is too long.');
   const plain = new Uint8Array(PAD).fill(32);
   plain.set(text);
   const iv = rand(12);
-  const key = await aesKey(raw, 'encrypt');
-  raw.fill(0);
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(c) }, key, plain);
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, await aesKey(raw, 'encrypt'), plain);
   plain.fill(0);
   text.fill(0);
-  c.cipher = { alg: 'AES-256-GCM', iv: b64(iv), data: b64(new Uint8Array(data)) };
-  return c;
+  return { alg: 'AES-256-GCM', iv: b64(iv), data: b64(new Uint8Array(data)) };
+}
+
+async function openUp(cipher, setupId, raw, additionalData, why) {
+  let plain;
+  try {
+    plain = new Uint8Array(await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: unb64(cipher.iv), additionalData }, await aesKey(raw, 'decrypt'), unb64(cipher.data)));
+  } catch { fail(why); }
+  const out = JSON.parse(fromUtf8(plain));
+  plain.fill(0);
+  if (out.setupId !== setupId) fail('The config file does not match its own lock. Do not use it.');
+  return out;
+}
+
+// ---- a passkey beside the passphrase ----
+// The same secret, locked a second time with a passkey. Either one opens the page. It is bound
+// to this setup and this passkey, so it cannot be moved into another config file.
+
+const PASSKEY_WRONG = 'The passkey does not fit this config file. The file was changed or belongs to another setup.';
+const boundBackup = (c, k) => utf8(['dropnest-backup', c.v, c.setupId, c.created, k.credId, k.salt].join('|'));
+
+export async function withPasskey(c, secret, { credId, salt }, raw) {
+  const passkey = { credId, salt };
+  return { ...c, backup: { ...passkey, cipher: await lockUp(secret, c.setupId, raw, boundBackup(c, passkey)) } };
+}
+
+// Gives the secret, and the key, so that new words can keep the same passkey.
+export async function openWithPasskey(c) {
+  const answer = await askPasskey(unb64(c.backup.credId), unb64(c.backup.salt));
+  if (!answer) fail('The passkey answered, but without the secret dropnest needs.');
+  const raw = await passkeyKey(answer);
+  return { secret: await openUp(c.backup.cipher, c.setupId, raw, boundBackup(c, c.backup), PASSKEY_WRONG), raw };
 }
 
 export function checkConfig(c) {
@@ -156,6 +192,9 @@ export function checkConfig(c) {
     if (typeof c.passkey?.credId !== 'string' || typeof c.passkey?.salt !== 'string') fail(BAD_FILE);
   } else if (c.passphraseKind === 'generated' || c.passphraseKind === 'own') checkKdf(c.kdf);
   else fail(BAD_FILE);
+  // A damaged passkey part must not keep the passphrase from working.
+  const b = c.backup;
+  if (b && [b.credId, b.salt, b.cipher?.iv, b.cipher?.data].some((x) => typeof x !== 'string')) delete c.backup;
   return c;
 }
 
@@ -170,18 +209,8 @@ export async function openConfig(c, passphrase, onProgress) {
   } else {
     raw = await argon(utf8(tidy(passphrase, c.passphraseKind)), c.kdf, onProgress);
   }
-  const key = await aesKey(raw, 'decrypt');
+  const out = await openUp(c.cipher, c.setupId, raw, bound(c), isKey ? PASSKEY_WRONG
+    : 'Wrong passphrase. If you are sure it is right, the config file may have been changed.');
   raw.fill(0);
-  let plain;
-  try {
-    plain = new Uint8Array(await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: unb64(c.cipher.iv), additionalData: bound(c) }, key, unb64(c.cipher.data)));
-  } catch {
-    fail(isKey ? 'The passkey does not fit this config file. The file was changed or belongs to another setup.'
-      : 'Wrong passphrase. If you are sure it is right, the config file may have been changed.');
-  }
-  const out = JSON.parse(fromUtf8(plain));
-  plain.fill(0);
-  if (out.setupId !== c.setupId) fail('The config file does not match its own lock. Do not use it.');
   return out;
 }

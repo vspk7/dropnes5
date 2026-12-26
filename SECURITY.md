@@ -33,7 +33,7 @@ tests. Read this page before you trust it with anything.
   cannot be guessed in practice. A passphrase you make up can pass every check and still be
   guessable by someone who knows you. The "cannot be weak" promise is for generated ones only.
 - **A fake copy of the page** at another address can steal what you type. Bookmark the real one.
-  Only a passkey stops this.
+  Only a passkey stops this, and only if you do not type the passphrase there.
 - **The first visit over plain HTTP** on a bad network can be changed on the way. Turn on
   "Enforce HTTPS" and bookmark the `https://` address.
 - **Your other sites on the same `github.io` address** share the browser's walls with dropnest
@@ -45,6 +45,11 @@ tests. Read this page before you trust it with anything.
   law.
 - **A borrowed computer keeps traces:** downloaded files, and the address in the history. Use a
   private window and delete the downloads.
+- **A passkey beside the passphrase is a second way in.** Whoever can use the device or the account
+  that stores the passkey can open dropnest. It does not make a weak passphrase stronger.
+- **New words made with the passkey keep the old token.** The old locked file stays in the site
+  repo's history, and the old words still open it. If someone may have seen them, run setup again
+  with a new token.
 - **A stolen token can erase everything**, history included. Free private repos cannot block
   that. This is not a backup.
 - **GitHub can read your files** unless file encryption is on. Even then it sees sizes, times and
@@ -55,8 +60,8 @@ tests. Read this page before you trust it with anything.
   your config file, so download through the page and keep a copy of `dropnest-config.json`.
 - **Deleting is not a wipe.** Git history keeps old files. For a true wipe delete the files repo.
 - **Turning on file encryption later** does not encrypt what is already in the repo.
-- **Old locked files stay in the site repo's history** forever. That is why every setup needs a
-  new token and a new passphrase, and the old token must be deleted.
+- **Old locked files stay in the site repo's history** forever. That is why every full setup needs a
+  new token, and the old token must be deleted.
 - **Everyone you add to the files repo** sees every drop and all history.
 - **The sealed frame is not perfect.** A browser frame cannot block WebRTC. The library is plain,
   readable code that makes no network calls; that is the remaining safeguard.
