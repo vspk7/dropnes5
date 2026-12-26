@@ -21,7 +21,7 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
 h1:focus, h2:focus { outline: none; }
 p { margin: 0 0 .75rem; }
 .wordmark { font-size: 1.3rem; font-weight: 700; margin: 0 0 1rem; }
-.wordmark::before { content: ""; display: inline-block; width: 1.5rem; height: .95rem; margin-right: .5rem; background: radial-gradient(circle at .4rem 50%, var(--back) .15rem, var(--tag) .19rem); clip-path: polygon(.35rem 0, 100% 0, 100% 100%, .35rem 100%, 0 70%, 0 30%); }
+.wordmark::before { content: ""; display: inline-block; width: 2rem; height: 2.05rem; margin-right: .5rem; vertical-align: -.5rem; background: url("./logo.svg") center / contain no-repeat; }
 .sheet { background: var(--sheet); padding: 1.5rem; border-radius: .4rem; }
 .lead { font-size: 1.1rem; }
 .small { font-size: .875rem; color: var(--soft); }

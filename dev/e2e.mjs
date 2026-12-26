@@ -942,6 +942,7 @@ await part('check my setup', async () => {
 await part('guards', async () => {
   const P = await computer();
   await P.goto(URL0);
+  ok((await P.evaluate(() => Promise.all(['./logo.svg', './icon.svg', './icon.png'].map((src) => new Promise((done) => { const i = new Image(); i.onload = () => done(i.naturalWidth > 0); i.onerror = () => done(false); i.src = src; }))))).every(Boolean), 'the logo and the tab icon load');
   await P.route('http://localhost:4180/framer', (r) => r.fulfill({ contentType: 'text/html', body: `<iframe src="${URL0}" width=600 height=400></iframe>` }));
   await P.goto('http://localhost:4180/framer');
   ok(await P.frameLocator('iframe').getByText('does not run inside another page').waitFor().then(() => true), 'the page refuses to run in a frame');

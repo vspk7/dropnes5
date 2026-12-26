@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './server.mjs';
 
-const top = readdirSync(ROOT).filter((f) => /\.(html|js|css)$/.test(f)).sort();
+const top = readdirSync(ROOT).filter((f) => /\.(html|js|css|svg|png)$/.test(f)).sort();
 const below = (d) => readdirSync(join(ROOT, d), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))
   .flatMap((e) => (e.isDirectory() ? below(`${d}/${e.name}`) : [`${d}/${e.name}`]));
 const files = [...top, ...below('vendor').filter((f) => /\.(js|txt)$|LICENSE$/.test(f))];

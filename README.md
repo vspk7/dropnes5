@@ -1,3 +1,5 @@
+<img src="logo.svg" alt="" width="96">
+
 # dropnest
 
 Send a file to yourself. Open your own page on one computer, drop files; open the same page on
