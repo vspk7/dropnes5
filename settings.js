@@ -26,6 +26,7 @@ export const S = {
   PREVIEW_CHARS: 100000,
   MAX_UNPACKED: 1024 * MiB,
   OWN_MIN: 16,
+  REPO_WARN: 800 * MiB,     // GitHub advises less than 1 GB for a repo
   README_FILES: 500,
   SAVE_TRIES: 4,
   WAIT_MS: 60000,     // for an answer from GitHub; an upload gets more by its size

@@ -41,6 +41,23 @@ async function copyText(text, say) {
   } catch { say('The browser did not allow copying. Use Preview, then select the text.', true); }
 }
 
+// Deleting drops frees nothing, because Git keeps old versions. Only a fresh repo does.
+function fullRepo(s) {
+  const bytes = (s.repoKB || 0) * 1024;
+  if (s.demo || bytes < S.REPO_WARN) return null;
+  const repo = `https://github.com/${s.gh.owner}/${s.gh.repo}`;
+  const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  return h('div', { class: 'warn' },
+    h('p', {}, h('strong', {}, `The files repo is at ${size(bytes)}. `), 'GitHub advises staying under 1 GB. Deleting drops does not free space, because Git keeps the old copies.'),
+    h('details', {}, h('summary', {}, 'How to free the space'),
+      h('ol', { class: 'plain' },
+        h('li', {}, 'Download here every file you still need, and check that you have it.'),
+        h('li', {}, 'In ', out(`${repo}/settings`, 'the settings of the files repo'), `, rename it to ${s.gh.repo}-old. Do not use dropnest until step 4 is done.`),
+        h('li', {}, out(`https://github.com/new?name=${encodeURIComponent(s.gh.repo)}&visibility=private`, 'Make a new, empty, private repo'), ` with the old name, ${s.gh.repo}.`),
+        h('li', {}, 'In ', out('https://github.com/settings/personal-access-tokens', 'your token\'s settings'), ', press Edit and pick only the new repo. Lock and unlock dropnest: your passphrase stays the same.'),
+        h('li', {}, 'Drop the files you want to keep again. When you are sure nothing is missing, delete the old repo on GitHub. Only that frees the space, and it cannot be undone.'))));
+}
+
 export function mainScreen(s) {
   const drop = dropPane(s);
   const view = viewPane(s, (n) => { tabs[1].textContent = n ? `View your files (${n})` : 'View your files'; });
@@ -88,6 +105,7 @@ export function mainScreen(s) {
     left && left.days <= 14 ? h('p', { class: 'warn' }, left.days > 0
       ? `The token ends in ${count(left.days, 'day')} (${left.date}). Make a new one and run setup again before then.`
       : `The token's end date (${left.date}) has passed.`) : null,
+    fullRepo(s),
     h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'What do you want to do?' }, tabs),
     panes, setup, who);
   pick(0);

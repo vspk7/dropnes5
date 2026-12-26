@@ -6,8 +6,8 @@ another computer, type your passphrase, download them.
 There is no server. The page runs in your browser and talks straight to GitHub. Your files go
 into **your own private GitHub repo**.
 
-**Status: new. It passes its automated tests against a pretend GitHub. Until someone fills in the
-"Tested on the real GitHub" section below, treat it as a trial.**
+**Status: new. It passes its automated tests against a pretend GitHub. Little of it was tried on the
+real one yet (see "Tested on the real GitHub" below), so treat it as a trial.**
 
 ## Who should not use it
 
@@ -55,9 +55,27 @@ a stronger setup, updating.
 |---|---|
 | Largest file | 200 MiB (over 25 MiB it is stored in parts) |
 | Uploads in one drop | 300 |
+| Space in the files repo | GitHub advises under 1 GB. The page warns at 800 MB |
 | Lock after no use | 5 minutes, or at once when the page is hidden. A running upload finishes first |
 
 The size limits are careful guesses. They were not measured on the real GitHub yet.
+
+## When the files repo gets full
+
+GitHub advises [less than 1 GB per repo](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github),
+and strongly less than 5 GB. **Deleting drops does not free space:** Git keeps the old copies.
+View your files shows the size at the bottom. To free the space, move to a fresh repo:
+
+1. In dropnest, download every file you still need, and check that you have it.
+2. On GitHub, rename `dropnest-files` to `dropnest-files-old` (Settings, General). Do not use
+   dropnest until step 4 is done.
+3. Make a new, empty, **private** repo named `dropnest-files`.
+4. Edit your token (Settings, Developer settings, Personal access tokens, Fine-grained tokens) and
+   pick only the new repo. Then unlock dropnest. The passphrase stays the same.
+5. Drop the files you want to keep again. When you are sure nothing is missing, delete
+   `dropnest-files-old`. Only this frees the space, and **it cannot be undone**.
+
+If step 4 gives an error, run setup again. dropnest is for passing files on, not for storing them.
 
 ## How the lock works
 
@@ -83,7 +101,9 @@ JavaScript, plus one frozen library in `vendor/`.
 
 ### Tested on the real GitHub
 
-Nothing yet.
+2026-12-25: one person set it up on GitHub Pages from a Windows computer. The token check, the first
+save into an empty private repo and the config file worked. Moving to a fresh repo, conflicts between
+two devices and large files were not tried.
 
 ### Never tried
 

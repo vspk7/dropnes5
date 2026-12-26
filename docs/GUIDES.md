@@ -24,6 +24,10 @@ can open them any more.
 Delete the token on GitHub first; that takes effect at once. Then run setup again. Look at the
 files repo's commit list for changes you did not make.
 
+## The files repo is getting full
+
+The steps are in the [README](../README.md#when-the-files-repo-gets-full).
+
 ## A true wipe
 
 "Delete" in dropnest leaves a copy in Git history. To remove everything: delete the whole files

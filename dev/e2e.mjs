@@ -571,6 +571,18 @@ await part('picked up means this very content', async () => {
   ok(!(await A.getByText('pasted_').isVisible()), 'text copied from an office program is not turned into a picture');
 });
 
+await part('a files repo that gets full', async () => {
+  fake.set.sizeKB = 799 * 1024;
+  await unlock(A);
+  ok(!(await A.getByText('How to free the space').isVisible()), 'no warning below 800 MB');
+  fake.set.sizeKB = 900 * 1024;
+  await unlock(A);
+  ok(await sees(A, 'The files repo is at 900.0 MB'), 'a warning from 800 MB on');
+  await A.getByText('How to free the space').click();
+  ok(await sees(A, 'rename it to test-files-old'), 'it explains how to free the space');
+  await shot(A, '16-full');
+});
+
 await part('damage and rewritten history', async () => {
   await unlock(A); // a new session, so the limit of saves per minute starts afresh
   await view(A);

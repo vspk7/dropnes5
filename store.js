@@ -86,6 +86,7 @@ export async function checkPrivate(s) {
   if (info.private !== true) {
     throw new GhError('The files repo is public. dropnest stopped. Make it private on GitHub (Settings, General, Danger Zone), then try again.', 0, 'public');
   }
+  s.repoKB = info.size || 0;
   return info;
 }
 

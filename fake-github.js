@@ -84,7 +84,7 @@ export class FakeGitHub {
     if (method === 'GET' && rest === '') {
       let kb = 0;
       for (const sha of new Set(this.files().values())) kb += this.blobs.get(sha).length / 1024;
-      return json(200, { private: this.private, default_branch: 'main', size: Math.round(kb), full_name: `${this.owner}/${this.repo}` });
+      return json(200, { private: this.private, default_branch: 'main', size: on.sizeKB || Math.round(kb), full_name: `${this.owner}/${this.repo}` });
     }
     if (method === 'GET' && rest === '/collaborators') return json(200, [{ login: this.owner }, ...(on.friend ? [{ login: 'a-friend' }] : [])]);
 
