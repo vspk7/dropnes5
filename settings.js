@@ -13,7 +13,7 @@ export const S = {
   // Provisional: chosen carefully, not yet measured against the real GitHub.
   MAX_WHOLE: 25 * MiB,     // a bigger file is stored in parts
   PART: 20 * MiB,          // size of one part
-  MAX_FILE: 200 * MiB,     // the largest file accepted
+  MAX_FILE: 500 * MiB,     // the largest file accepted
   MAX_UPLOADS: 300,        // uploads in one drop
   PER_MINUTE: 75,          // GitHub's docs say about 80 saves a minute
   EXPIRE_DAYS: 7,
