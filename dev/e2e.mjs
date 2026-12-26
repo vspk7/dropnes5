@@ -66,6 +66,7 @@ const part = async (title, run) => {
   try { await run(); } catch (e) { failed++; console.log(`FAIL (stopped) ${title}: ${e.message.split('\n').slice(0, 6).join(' | ')}`); if (lastPage && SHOTS) await lastPage.screenshot({ path: join(SHOTS, `failure-${title.slice(0, 9).replace(/ /g, '_')}.png`) }).catch(() => {}); }
   fake.set = {};
   tweak = {};
+  await lastPage?.context().setOffline(false).catch(() => {}); // one failed part must not break the next
 };
 let lastPage = null;
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + '.png'), fullPage: true }); };
@@ -433,6 +434,79 @@ await part('several at once, and pauses GitHub asks for', async () => {
   await new Promise((ok2) => { setTimeout(ok2, 4000); });
   ok(!paths().some((p) => p.startsWith('closed/')), 'and leaves no half drop behind');
   fake.set = {};
+});
+
+await part('the internet goes away', async () => {
+  tweak = {};
+  await unlock(A);
+  const five = [1, 2, 3, 4, 5].map((n) => F(`n${n}.txt`, `net ${n}`));
+  fake.set = { saveDelay: 700 };
+  await A.getByLabel('Name this drop').fill('train');
+  await pickFiles(A, five);
+  await btn(A, 'Drop').click();
+  await sees(A, 'Sending 4 of 5');
+  const arrived = fake.log.filter((l) => l.endsWith('/git/blobs') && l.startsWith('POST')).length;
+  await A.context().setOffline(true);
+  ok(await sees(A, 'No internet. Waiting'), 'when the internet drops, the page says that it waits');
+  await A.waitForTimeout(6000);
+  ok(!paths().some((p) => p.startsWith('train/')), 'nothing half finished is saved');
+  fake.set = {};
+  await A.context().setOffline(false);
+  await A.getByText('into "train"').waitFor({ timeout: 20000 });
+  ok([1, 2, 3, 4, 5].every((n) => content(`train/n${n}.txt`).toString() === `net ${n}`), 'when it is back, the drop finishes by itself');
+  const all = fake.log.filter((l) => l.endsWith('/git/blobs') && l.startsWith('POST')).length;
+  ok(all - arrived <= 2, 'and what had arrived is not sent again', `${arrived} ${all}`);
+
+  // The connection breaks in the very moment of the final save.
+  let armed = true;
+  const real = fake.handle.bind(fake);
+  fake.handle = async (m, ...rest) => { const r = await real(m, ...rest); if (m === 'PATCH' && armed) { armed = false; fake.set = { cut: 1 }; } return r; };
+  const n = messages().length;
+  await dropIt(A, 'last step', [F('one.txt', '1')]);
+  fake.handle = real;
+  ok(!armed && messages().length === n + 1 && paths().filter((p) => p.startsWith('last step/')).length === 1, 'a break during the last step does not save the drop twice');
+
+  // A connection so slow that every answer takes longer than the normal limit.
+  tweak = { WAIT_MS: 400 };
+  await unlock(A);
+  fake.set = { saveDelay: 2000 };
+  await A.getByLabel('Name this drop').fill('slow net');
+  await pickFiles(A, five.slice(0, 2));
+  await btn(A, 'Drop').click();
+  await A.getByText('into "slow net"').waitFor({ timeout: 30000 });
+  ok(paths().filter((p) => p.startsWith('slow net/')).length === 2, 'during a drop a slow answer is given more time');
+  fake.set = {};
+  tweak = { OFFLINE_MS: 3000 };
+  await unlock(A);
+  fake.set = { saveDelay: 500 };
+  await A.getByLabel('Name this drop').fill('gone');
+  await pickFiles(A, five);
+  await btn(A, 'Drop').click();
+  await sees(A, 'Sending');
+  await A.context().setOffline(true);
+  await A.getByText('No connection to GitHub').waitFor({ timeout: 20000 });
+  ok(true, 'after the longest wait it stops and says so');
+  await A.context().setOffline(false);
+  fake.set = {};
+  await btn(A, 'Continue').or(btn(A, 'Drop')).click();
+  await sees(A, 'into "gone"');
+  ok(paths().filter((p) => p.startsWith('gone/')).length === 5, 'and can be continued by hand');
+
+  tweak = {};
+  await unlock(A);
+  fake.set = { saveDelay: 500 };
+  await A.getByLabel('Name this drop').fill('locked away');
+  await pickFiles(A, five);
+  await btn(A, 'Drop').click();
+  await sees(A, 'Sending');
+  await A.context().setOffline(true);
+  await sees(A, 'No internet. Waiting');
+  await btn(A, 'Lock').click();
+  await sees(A, 'You pressed Lock').catch(() => {});
+  await A.context().setOffline(false);
+  fake.set = {};
+  await A.waitForTimeout(6000);
+  ok(!paths().some((p) => p.startsWith('locked away/')), 'Lock ends the waiting');
 });
 
 await part('text, folders, secrets', async () => {

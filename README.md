@@ -45,8 +45,8 @@ a stronger setup, updating.
 - Drops expire after 7 days unless you press "Keep". Nothing is removed without a click.
 - Shows whether a drop was picked up. Search by name. Preview of pictures, PDF, video (MP4, WebM), sound
   and text.
-- Sends three small files at a time. If GitHub asks for a pause, it waits and goes on by itself, as
-  long as the page stays open.
+- Sends three small files at a time. If GitHub asks for a pause or the internet drops, it waits and
+  goes on by itself, as long as the page stays open.
 - "Download, then remove". Pause and continue. "Try compressing" when a drop is too big.
 - File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
 - Three locks: six random words (recommended), a passphrase of your own that passes a strength

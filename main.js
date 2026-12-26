@@ -289,7 +289,9 @@ function dropPane(s) {
       pause.hidden = false;
       bar.hidden = false;
       let line = '';
-      s.gh.onWait = (sec, byGitHub) => say(byGitHub ? `GitHub asked for a pause. Continuing by itself in ${sec} s. Keep this page open.` : `${line} Waiting ${sec} s: GitHub allows about 80 saves a minute.`);
+      s.gh.onWait = (sec, why) => say(why === 'offline' ? 'No internet. Waiting for it to come back, then going on by itself. Keep this page open.'
+        : why === 'github' ? `GitHub asked for a pause. Continuing by itself in ${sec} s. Keep this page open.`
+          : `${line} Waiting ${sec} s: GitHub allows about 80 saves a minute.`);
       await dropFiles(s, job, ({ done, total, name: n }) => {
         bar.value = done / total;
         line = n && done < total ? `Sending ${done + 1} of ${total}: ${n}` : 'Saving the drop…';

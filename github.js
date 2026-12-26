@@ -13,9 +13,10 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
   const R = `/repos/${enc(owner)}/${enc(repo)}`;
   const saves = []; // times of recent saves, for pacing
   let expires = null;
-  let onWait = null;  // set while a drop runs: then a pause GitHub asks for is waited out
+  let onWait = null;  // set while a drop runs: then pauses and lost connections are waited out
   let holdUntil = 0;
   let holds = 0;
+  let offlineSince = 0;
 
   async function pace() {
     for (;;) {
@@ -32,7 +33,7 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
   async function hold() {
     while (Date.now() < holdUntil) {
       if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
-      onWait?.(Math.ceil((holdUntil - Date.now()) / 1000), true);
+      onWait?.(Math.ceil((holdUntil - Date.now()) / 1000), 'github');
       await sleep(Math.min(1000, holdUntil - Date.now()));
     }
   }
@@ -46,6 +47,24 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     return true;
   }
 
+  // Waits for the internet. False when it has been away for too long.
+  // Trying again is safe for every call: a save that arrived after all is recognised.
+  async function backOnline() {
+    offlineSince ||= Date.now();
+    do {
+      if (Date.now() - offlineSince > S.OFFLINE_MS) return false; // the same clock for all uploads
+      onWait?.(0, 'offline');
+      await new Promise((go) => {
+        const done = () => { clearTimeout(timer); removeEventListener('online', done); stop.signal.removeEventListener('abort', done); go(); };
+        const timer = setTimeout(done, 5000);
+        addEventListener('online', done);
+        stop.signal.addEventListener('abort', done);
+      });
+      if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
+    } while (navigator.onLine === false);
+    return true;
+  }
+
   async function call(method, path, { body, raw, tries = method === 'GET' ? 3 : 1 } = {}) {
     for (let t = 1; ; t++) {
       if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
@@ -54,9 +73,11 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
       try {
         const answer = await once(method, path, body, raw);
         if (method !== 'GET' && Date.now() >= holdUntil) holds = 0;
+        offlineSince = 0;
         return answer;
       } catch (e) {
         if (mayWait(e)) { t--; continue; }
+        if (e.kind === 'network' && onWait && (t >= tries || navigator.onLine === false) && await backOnline()) { t = tries - 1; continue; }
         if (t >= tries || (e.kind !== 'network' && e.kind !== 'server')) throw e;
         await sleep(t === 1 ? 1000 : 4000);
       }
@@ -72,7 +93,7 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     if (body) headers['Content-Type'] = 'application/json';
     // A connection that hangs must not hold the page open forever. Big transfers get more time.
     const text = body && JSON.stringify(body);
-    const limit = raw ? S.SLOW_MS : S.WAIT_MS + (text ? text.length / 20 : 0);
+    const limit = raw ? S.SLOW_MS : (onWait ? S.WAIT_DROP_MS : S.WAIT_MS) + (text ? text.length / 20 : 0);
     const one = new AbortController();
     const end = () => one.abort();
     stop.signal.addEventListener('abort', end);
@@ -123,7 +144,8 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     signal: stop.signal, // fires at Lock
     get stopped() { return stop.signal.aborted; },
     get expires() { return expires; },
-    set onWait(fn) { onWait = fn; },
+    // A new drop starts with fresh clocks.
+    set onWait(fn) { onWait = fn; offlineSince = 0; holds = 0; },
     info: () => call('GET', R),
     // Null for a repo that has no commits yet.
     async head(branch) {

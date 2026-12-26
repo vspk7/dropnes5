@@ -33,8 +33,10 @@ export const S = {
   SAVE_TRIES: 4,
   WAIT_MS: 60000,     // for an answer from GitHub; an upload gets more by its size
   SLOW_MS: 900000,    // for downloading one piece
-  LIMIT_WAIT: 60000,  // first wait when GitHub asks for a pause; doubled each time
-  LIMIT_TRIES: 4,
+  OFFLINE_MS: 15 * 60 * 1000, // how long a drop waits for the internet to come back
+  WAIT_DROP_MS: 180000, // the same during a drop, where a slow connection deserves patience
+  LIMIT_WAIT: 120000,  // first wait when GitHub asks for a pause; doubled each time
+  LIMIT_TRIES: 3,
   AT_ONCE: 3,         // uploads at the same time, as long as together they stay below:
   TOGETHER: 15 * MiB,
 };
