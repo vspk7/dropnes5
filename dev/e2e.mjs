@@ -495,9 +495,9 @@ await part('keep, expiry, removal, search', async () => {
   await sees(A, 'Removed "hopeless"');
   ok(!paths().includes('hopeless/h.txt'), 'and removes after the second press');
 
-  await A.getByLabel('Offer to remove').evaluate(() => {});
+  await A.getByLabel('Once everything is downloaded').evaluate(() => {});
   await A.getByRole('tab', { name: 'Drop your files' }).click();
-  await A.getByLabel('Offer to remove').check();
+  await A.getByLabel('Once everything is downloaded').check();
   await dropIt(A, 'once', [F('o.txt', 'o')]);
   await view(A);
   card = await openDrop(A, 'once');
@@ -521,7 +521,7 @@ await part('keep, expiry, removal, search', async () => {
 
 await part('picked up means this very content', async () => {
   await A.getByRole('tab', { name: 'Drop your files' }).click();
-  await A.getByLabel('Offer to remove').check();
+  await A.getByLabel('Once everything is downloaded').check();
   await dropIt(A, 'swap', [F('a.txt', 'old a'), F('b.txt', 'b')]);
   await view(A);
   await openDrop(A, 'swap');
@@ -667,6 +667,33 @@ await part('lock rules', async () => {
   await unlock(A);
   await hide(A, true);
   ok(await sees(A, 'Locked because the page was hidden'), 'hiding the page locks it');
+  tweak = { STAY_MS: 6000, IDLE_MS: 2000 };
+  await unlock(A);
+  await A.getByRole('button', { name: /^Stay unlocked/ }).click();
+  ok(await sees(A, 'Stays unlocked until'), '"Stay unlocked" says until when');
+  await hide(A, true);
+  await A.waitForTimeout(3500);
+  await hide(A, false);
+  ok(await A.getByRole('tab', { name: 'Drop your files' }).isVisible(), 'then neither another app nor the idle limit locks the page');
+  await hide(A, true);
+  await A.getByText(/minutes were over/).waitFor({ timeout: 8000 });
+  ok(true, 'when the time is over, a hidden page locks');
+  await hide(A, false);
+  await unlock(A);
+  await A.getByRole('button', { name: /^Stay unlocked/ }).click();
+  await A.getByText('minutes without use').waitFor({ timeout: 12000 });
+  ok(true, 'a visible page goes back to the normal idle limit');
+  tweak = {};
+  await unlock(A);
+  await A.getByRole('button', { name: 'Stay unlocked 15 min' }).click();
+  await shot(A, '17-stay');
+  await btn(A, 'Turn off Stay unlocked').click();
+  await hide(A, true);
+  ok(await sees(A, 'Locked because the page was hidden'), 'it can be switched off again');
+  await unlock(A);
+  await A.getByRole('button', { name: /^Stay unlocked/ }).click();
+  await btn(A, 'Lock').click();
+  ok(await sees(A, 'You pressed Lock.'), 'Lock always locks at once');
   await unlock(A);
   await A.evaluate(() => { HTMLInputElement.prototype.click = () => {}; });
   await btn(A, 'Choose files').click();

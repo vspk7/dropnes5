@@ -4,7 +4,7 @@ import { S } from './settings.js';
 import { checkAll, daysLeft, people } from './checks.js';
 import { cleanFolder } from './names.js';
 import { sniff } from './preview.js';
-import { chooserClosed, chooserOpened, current, lock, work } from './session.js';
+import { chooserClosed, chooserOpened, current, lock, stayUnlocked, work } from './session.js';
 import {
   dropFiles, expired, fetchFile, historyRewritten, listDrops, loadState, markGot, newJob, removeExpired, removeFiles, setKeep, uploadsFor,
 } from './store.js';
@@ -94,13 +94,27 @@ export function mainScreen(s) {
     });
   }
 
+  const mins = Math.round(S.STAY_MS / 60000);
+  const stayNote = h('p', { class: 'small stay', role: 'status' });
+  let staying = 0;
+  const stayButton = h('button', { type: 'button', class: 'quiet', onclick: () => setStay(!staying) });
+  function setStay(on) {
+    staying = stayUnlocked(on, () => setStay(false));
+    stayButton.textContent = staying ? 'Turn off Stay unlocked' : `Stay unlocked ${mins} min`;
+    const at = new Date(staying).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    stayNote.textContent = staying ? `Stays unlocked until ${at}, also when you open another app. Until then anyone at this device can open your files.` : '';
+  }
+  setStay(false);
+
   const left = daysLeft(s);
   show(
     s.demo ? h('p', { class: 'demo' }, 'This is a demo. Nothing is uploaded, and everything is gone when you close the tab. ', h('a', { href: './' }, 'Set up your own')) : null,
     h('header', { class: 'bar' }, wordmark(),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'quiet', onclick: check }, 'Check my setup'),
+        stayButton,
         h('button', { type: 'button', onclick: () => lock('You pressed Lock.') }, 'Lock'))),
+    stayNote,
     h('h1', { class: 'unseen' }, 'Your nest'),
     left && left.days <= 14 ? h('p', { class: 'warn' }, left.days > 0
       ? `The token ends in ${count(left.days, 'day')} (${left.date}). Make a new one and run setup again before then.`
@@ -165,7 +179,7 @@ function dropPane(s) {
       pickFiles, pickFolder),
     summary, offer,
     h('div', { class: 'field' }, h('label', { for: 'text' }, 'Or send text'), text),
-    h('label', { class: 'tick' }, once, 'Offer to remove this drop once everything in it was downloaded'));
+    h('label', { class: 'tick' }, once, 'Once everything is downloaded, remind me to delete this drop'));
   const el = h('section', { class: 'sheet tag' }, form, h('div', { class: 'row' }, go, pause), bar, st.el);
 
   function add(more) {

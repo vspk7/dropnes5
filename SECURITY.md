@@ -16,7 +16,8 @@ tests. Read this page before you trust it with anything.
   file is bound into the lock.
 - The unlocked token lives in memory only. The page locks on "Lock", after 5 minutes without use,
   when it is hidden, and when it is left. Work that is running, such as an upload, finishes
-  first; a paused upload is dropped after the 5 minutes. Nothing is written to the browser's storage.
+  first; a paused upload is dropped after the 5 minutes. "Stay unlocked" switches the
+  automatic locks off for 15 minutes; use it only on a device nobody else can reach. Nothing is written to the browser's storage.
 - The Argon2id library is one frozen copy. It runs in a sealed frame that cannot reach the token,
   the page, or ordinary network calls.
 - Nothing loads from another site. The content policy allows connections only to the page's own

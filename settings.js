@@ -20,6 +20,7 @@ export const S = {
 
   // Choices.
   IDLE_MS: 5 * 60 * 1000,
+  STAY_MS: 15 * 60 * 1000,   // how long "Stay unlocked" switches the automatic locks off
   CHOOSER_MS: 2 * 60 * 1000, // how long an open file chooser may hide the page before it locks
   COMPRESS_FROM: 20,
   MAX_PREVIEW: 20 * MiB,
