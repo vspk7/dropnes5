@@ -10,10 +10,11 @@ const KINDS = {
   wav: { show: 'audio', type: 'audio/wav' },
   mp3: { show: 'audio', type: 'audio/mpeg' },
   ogg: { show: 'video', type: 'video/ogg' },
+  pdf: { show: 'pdf', type: 'application/pdf', ext: /^pdf$/ },
   mp4: { show: 'video', type: 'video/mp4' },
   webm: { show: 'video', type: 'video/webm' },
 };
-const MEDIA_EXT = /^(png|jpe?g|jfif|gif|webp|avif|heic|bmp|ico|tiff?|wav|mp3|ogg|oga|ogv|opus|flac|m4a|mp4|m4v|mov|webm|mkv|avi)$/;
+const MEDIA_EXT = /^(pdf|png|jpe?g|jfif|gif|webp|avif|heic|bmp|ico|tiff?|wav|mp3|ogg|oga|ogv|opus|flac|m4a|mp4|m4v|mov|webm|mkv|avi)$/;
 const MARKUP_EXT = /^(html?|xhtml|xht|shtml|mht|mhtml|svgz?|xml|xsl|xslt|hta)$/;
 
 function magic(b) {
@@ -23,6 +24,7 @@ function magic(b) {
   if (at(b, 0, 'RIFF') && at(b, 8, 'WEBP')) return 'webp';
   if (at(b, 0, 'RIFF') && at(b, 8, 'WAVE')) return 'wav';
   if (at(b, 0, 'OggS')) return 'ogg';
+  if (at(b, 0, '%PDF-')) return 'pdf';
   if (at(b, 4, 'ftyp')) return /^(heic|heix|avif|mif1|msf1)$/.test(String.fromCharCode(...b.subarray(8, 12))) ? null : 'mp4';
   if (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) return 'webm';
   if (at(b, 0, 'ID3')) return 'mp3';
@@ -31,6 +33,9 @@ function magic(b) {
     && (b[2] & 0xF0) !== 0xF0 && (b[2] & 0x0C) !== 0x0C) return 'mp3';
   return null;
 }
+
+// Kinds that may be large. Only a size limit goes by the name; what is shown never does.
+export const mayBeLarge = (name) => /\.(pdf|mp4|m4v|mov|webm|ogg|oga|ogv|mp3|wav)$/i.test(name);
 
 // Returns { show, type } or { show: 'text', text } or null for "no preview".
 export function sniff(bytes, name) {

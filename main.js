@@ -3,8 +3,8 @@ import { show, wordmark } from './app.js';
 import { S } from './settings.js';
 import { checkAll, daysLeft, people } from './checks.js';
 import { cleanFolder } from './names.js';
-import { sniff } from './preview.js';
-import { chooserClosed, chooserOpened, current, lock, stayUnlocked, work } from './session.js';
+import { mayBeLarge, sniff } from './preview.js';
+import { chooserClosed, chooserOpened, current, inUse, lock, stayUnlocked, work } from './session.js';
 import {
   dropFiles, expired, fetchFile, historyRewritten, listDrops, loadState, markGot, newJob, removeExpired, removeFiles, setKeep, uploadsFor,
 } from './store.js';
@@ -552,7 +552,7 @@ function viewPane(s, setCount) {
       h('div', { class: 'row' },
         f.zip ? h('button', { type: 'button', class: 'link', 'aria-label': `Open ${f.name}`, onclick: () => own.run(async (say) => { const z = await openZip(await get(say)); say(''); showZip(area, z); }) }, 'Open')
           : h('button', { type: 'button', class: 'link', 'aria-label': `Preview ${f.name}`, onclick: () => own.run(async (say) => {
-            if (f.size > S.MAX_PREVIEW) { say(`Too large to preview (over ${size(S.MAX_PREVIEW)}). Download it instead.`); return; }
+            if (tooLarge(f.name, f.size)) { say(tooLarge(f.name, f.size)); return; }
             const b = await get(say);
             await preview(area, b, f.name, say);
           }) }, 'Preview'),
@@ -566,9 +566,16 @@ function viewPane(s, setCount) {
       own.el, area);
   }
 
+  const tooLarge = (name, bytes) => {
+    const most = mayBeLarge(name) ? S.MAX_MEDIA : S.MAX_PREVIEW;
+    return bytes > most ? `Too large to preview (over ${size(most)}). Download it instead.` : '';
+  };
+
   async function preview(area, blob, name, say) {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const kind = sniff(bytes, name);
+    // A large file is recognised by its first bytes alone; it is never read as text.
+    const whole = blob.size <= S.MAX_PREVIEW;
+    let kind = sniff(new Uint8Array(await (whole ? blob : blob.slice(0, 64)).arrayBuffer()), name);
+    if (!whole && kind?.show === 'text') kind = null;
     let url = null;
     const close = h('button', { type: 'button', class: 'link', onclick: () => { if (url) URL.revokeObjectURL(url); fill(area); } }, 'Close preview');
     if (!kind) { fill(area); say('No preview for this kind of file. Download it instead.'); return; }
@@ -580,12 +587,16 @@ function viewPane(s, setCount) {
         cut ? h('p', { class: 'small' }, `Only the first ${S.PREVIEW_CHARS.toLocaleString('en')} characters are shown.`) : null);
       return;
     }
+    if (kind.show === 'pdf' && navigator.pdfViewerEnabled === false) { fill(area); say('This browser cannot show a PDF inside a page, as on most Android phones. Download it instead.'); return; }
     if (s.gh.stopped) return;
     url = URL.createObjectURL(new Blob([blob], { type: kind.type }));
     s.gh.signal.addEventListener('abort', () => URL.revokeObjectURL(url));
     const fail = () => say('This browser cannot show it. Download it instead.');
     fill(area, h('div', { class: 'row' }, close), kind.show === 'image' ? h('img', { src: url, alt: `Preview of ${name}`, onerror: fail })
-      : h(kind.show, { src: url, controls: true, onerror: fail }));
+      // The browser's own PDF viewer draws it, walled off from this page.
+      : kind.show === 'pdf' ? [h('iframe', { class: 'pdf', src: url, title: `Preview of ${name}` }),
+        h('p', { class: 'small' }, 'dropnest cannot see you scroll in a PDF, so it still locks after 5 minutes. To read longer, press "Stay unlocked" at the top.')]
+      : h(kind.show, { src: url, controls: true, onerror: fail, ontimeupdate: inUse }));
   }
 
   function showZip(area, entries) {
@@ -596,7 +607,7 @@ function viewPane(s, setCount) {
         return h('li', {}, h('span', { class: 'fname' }, e.name), h('span', { class: 'small' }, size(e.size)),
           h('div', { class: 'row' },
             h('button', { type: 'button', class: 'link', onclick: () => own.run(async (say) => {
-              if (e.size > S.MAX_PREVIEW) { say('Too large to preview. Download it instead.'); return; }
+              if (tooLarge(e.name, e.size)) { say(tooLarge(e.name, e.size)); return; }
               await preview(spot, await e.get(s.gh.signal), e.name, say);
             }) }, 'Preview'),
             h('button', { type: 'button', class: 'link', onclick: () => own.run(async (say) => { give(s, await e.get(s.gh.signal), last(e.name)); say('Downloaded.'); }) }, 'Download')),

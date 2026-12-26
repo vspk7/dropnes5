@@ -50,7 +50,7 @@ async function computer(opts = {}) {
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   page.outside = [];
-  page.on('request', (r) => { const u = r.url(); if (!u.startsWith(URL0) && !u.startsWith('https://api.github.com/') && !u.startsWith('blob:')) page.outside.push(u); });
+  page.on('request', (r) => { const u = r.url(); if (!u.startsWith(URL0) && !u.startsWith('https://api.github.com/') && !/^(blob|chrome|chrome-extension):/.test(u)) page.outside.push(u); });
   page.on('pageerror', (e) => problems.push('page error: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text()); });
   return page;
@@ -79,6 +79,10 @@ const index = () => JSON.parse(content('.dropnest/index.json').toString());
 const readme = () => content('README.md').toString();
 const messages = () => fake.history().map((c) => fake.commits.get(c).message);
 const F = (name, body, mimeType = 'application/octet-stream') => ({ name, mimeType, buffer: Buffer.from(body) });
+
+const PDF = 'JVBERi0xLjMKJZOMi54gUmVwb3J0TGFiIEdlbmVyYXRlZCBQREYgZG9jdW1lbnQgKG9wZW5zb3VyY2UpCjEgMCBvYmoKPDwKL0YxIDIgMCBSCj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nIC9OYW1lIC9GMSAvU3VidHlwZSAvVHlwZTEgL1R5cGUgL0ZvbnQKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL0NvbnRlbnRzIDcgMCBSIC9NZWRpYUJveCBbIDAgMCAzMDAgMjAwIF0gL1BhcmVudCA2IDAgUiAvUmVzb3VyY2VzIDw8Ci9Gb250IDEgMCBSIC9Qcm9jU2V0IFsgL1BERiAvVGV4dCAvSW1hZ2VCIC9JbWFnZUMgL0ltYWdlSSBdCj4+IC9Sb3RhdGUgMCAvVHJhbnMgPDwKCj4+IAogIC9UeXBlIC9QYWdlCj4+CmVuZG9iago0IDAgb2JqCjw8Ci9QYWdlTW9kZSAvVXNlTm9uZSAvUGFnZXMgNiAwIFIgL1R5cGUgL0NhdGFsb2cKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL0F1dGhvciAoYW5vbnltb3VzKSAvQ3JlYXRpb25EYXRlIChEOjIwMjYxMjI2MTUyODUyKzA1JzAwJykgL0NyZWF0b3IgKGFub255bW91cykgL0tleXdvcmRzICgpIC9Nb2REYXRlIChEOjIwMjYxMjI2MTUyODUyKzA1JzAwJykgL1Byb2R1Y2VyIChSZXBvcnRMYWIgUERGIExpYnJhcnkgLSBcKG9wZW5zb3VyY2VcKSkgCiAgL1N1YmplY3QgKHVuc3BlY2lmaWVkKSAvVGl0bGUgKHVudGl0bGVkKSAvVHJhcHBlZCAvRmFsc2UKPj4KZW5kb2JqCjYgMCBvYmoKPDwKL0NvdW50IDEgL0tpZHMgWyAzIDAgUiBdIC9UeXBlIC9QYWdlcwo+PgplbmRvYmoKNyAwIG9iago8PAovRmlsdGVyIFsgL0FTQ0lJODVEZWNvZGUgL0ZsYXRlRGVjb2RlIF0gL0xlbmd0aCAxNTAKPj4Kc3RyZWFtCkdhcHBWMGFiY18nTF9nXWBARWY3ci1vQHFsUXJGNllrVTAoPD1mZFNaaEh0cSxmMjdTKWVNUE8iS2QtRis8JS5UOzMqbGZeP3IwVShOVVBpUTJDKDZtQz85aGJLWToyJDo1O0UrdVczaTF0bSxJRkZuW2Y5Y1A1TW86PT8uXC4nWi8vYGhmJVoiQDpdcjtjZE4sJiV+PmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDgKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDYxIDAwMDAwIG4gCjAwMDAwMDAwOTIgMDAwMDAgbiAKMDAwMDAwMDE5OSAwMDAwMCBuIAowMDAwMDAwMzkyIDAwMDAwIG4gCjAwMDAwMDA0NjAgMDAwMDAgbiAKMDAwMDAwMDcyMSAwMDAwMCBuIAowMDAwMDAwNzgwIDAwMDAwIG4gCnRyYWlsZXIKPDwKL0lEIApbPDg5ZjNkMTEyYzBhZDUzMmNkNGUxOGZlOGVmOGU1ZGQ2Pjw4OWYzZDExMmMwYWQ1MzJjZDRlMThmZThlZjhlNWRkNj5dCiUgUmVwb3J0TGFiIGdlbmVyYXRlZCBQREYgZG9jdW1lbnQgLS0gZGlnZXN0IChvcGVuc291cmNlKQoKL0luZm8gNSAwIFIKL1Jvb3QgNCAwIFIKL1NpemUgOAo+PgpzdGFydHhyZWYKMTAyMAolJUVPRgo=';
+const WEBM = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJZEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggJD7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAxV0GNTGF2ZjYwLjE2LjEwMUSJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgJ074V0EQJfJyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBILqBIJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDFzc9ZjwItjxYgJ074V0EQJfGfIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnVAnueBAKO9gQAAgNACAJ0BKiAAIAAARwiFhYiFhIgCAgJ1qgP4AgghCD0A/v9NEv/8WFfxYV/FhX/xYV/8/M7txfzmAKOVgQDIALEBAAEQEAAYABhYL/QACHAAo5WBAZAAsQEAARAQABgAGFgv9AAIcACjlYECWACxAQABEBAAGAAYWC/0AAhwAKOVgQMgALEBAAEQEAAYABhYL/QACHAAHFO7a5G7j7OBALeK94EB8YIBn/CBAw==';
+const MP4 = 'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN0bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAp50cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAQAAABAAAAAAIWbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAKABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABwW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYFzdGJsAAAAvXN0c2QAAAAAAAAAAQAAAK1hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAM2F2Y0MBZAAK/+EAGGdkAAqs2UlsBEAAAAMAQAAAAwKDxIllgAEABGjvvLD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAGHgAABh4AAAAGHN0dHMAAAAAAAAAAQAAAAUAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAA4Y3R0cwAAAAAAAAAFAAAAAQAAEAAAAAABAAAoAAAAAAEAABAAAAAAAQAAAAAAAAABAAAIAAAAABxzdHNjAAAAAAAAAAEAAAABAAAABQAAAAEAAAAoc3RzegAAAAAAAAAAAAAABQAAAt4AAAANAAAADAAAAAwAAAAMAAAAFHN0Y28AAAAAAAAAAQAAA6QAAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMQAAAAhmcmVlAAADF21kYXQAAAK3BgX//7PcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MSBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MyBtZT1oZXggc3VibWU9MiBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0wIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MCA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0wIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgc3RpdGNoYWJsZT0xIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTEga2V5aW50PTI1MCBrZXlpbnRfbWluPTUgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAfZYiEABX/5P8F4PqBgW/d/9vy1YQysn972S7h4JkPgQAAAAlBmiQYgl/+q4AAAAAIQZ5CQgn/NSEAAAAIAZ5hRBL/REAAAAAIAZ5jRBL/REE=';
 
 let PASS = '';
 async function toTokenStep(page) {
@@ -450,7 +454,7 @@ await part('text, folders, secrets', async () => {
 await part('preview', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const wav = Buffer.concat([Buffer.from('RIFF\x24\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\0\x01\0\0', 'latin1'), Buffer.alloc(256, 128)]);
-  await dropIt(A, 'looks', [F('dot.png', png), F('photo.png', '<!doctype html><script>window.pwned=1</script>'), F('page.html', '<script>window.pwned=1</script>'), F('pic.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="window.pwned=1"/>'), F('beep.wav', wav), F('doc.pdf', '%PDF-1.7\n\0')]);
+  await dropIt(A, 'looks', [F('dot.png', png), F('photo.png', '<!doctype html><script>window.pwned=1</script>'), F('page.html', '<script>window.pwned=1</script>'), F('pic.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="window.pwned=1"/>'), F('beep.wav', wav), F('fake.pdf', '<!doctype html><script>window.pwned=1</script>'), F('doc.pdf', Buffer.from(PDF, 'base64')), F('clip.webm', Buffer.from(WEBM, 'base64')), F('clip.mp4', Buffer.from(MP4, 'base64'))]);
   await view(A);
   const card = await openDrop(A, 'looks');
   const row = (n) => card.locator('.files > li', { hasText: n });
@@ -459,7 +463,19 @@ await part('preview', async () => {
   ok(await until(() => row('dot.png').locator('img').evaluate((i) => i.naturalWidth === 1).catch(() => false)), 'a picture is shown');
   await pre('beep.wav');
   ok(await until(() => row('beep.wav').locator('audio').evaluate((a) => a.duration > 0).catch(() => false)), 'a sound file plays in the built-in player');
-  for (const n of ['photo.png', 'page.html', 'pic.svg', 'doc.pdf']) {
+  for (const n of ['clip.webm', 'clip.mp4']) {
+    await pre(n);
+    ok(await until(() => row(n).locator('video').evaluate((v) => v.videoWidth === 32 && v.duration > 0).catch(() => false)), `${n}: the video is shown`);
+  }
+  await pre('doc.pdf');
+  await row('doc.pdf').locator('iframe.pdf').waitFor();
+  ok(await until(() => A.frames().some((f) => f.url().startsWith('blob:'))), 'a PDF opens in the browser\'s own viewer');
+  await A.waitForTimeout(1500);
+  await row('doc.pdf').locator('iframe.pdf').scrollIntoViewIfNeeded();
+  await shot(A, '21-pdf');
+  await row('doc.pdf').getByRole('button', { name: 'Close preview' }).click();
+  ok(await row('doc.pdf').locator('iframe').count() === 0, 'and closes again');
+  for (const n of ['photo.png', 'page.html', 'pic.svg', 'fake.pdf']) {
     await pre(n);
     ok(await row(n).getByText('No preview for this kind of file').waitFor().then(() => true), `${n}: no preview`);
   }
@@ -520,6 +536,7 @@ await part('keep, expiry, removal, search', async () => {
 });
 
 await part('picked up means this very content', async () => {
+  await unlock(A); // a new session, so the limit of saves per minute starts afresh
   await A.getByRole('tab', { name: 'Drop your files' }).click();
   await A.getByLabel('Once everything is downloaded').check();
   await dropIt(A, 'swap', [F('a.txt', 'old a'), F('b.txt', 'b')]);
@@ -750,6 +767,17 @@ await part('lock rules', async () => {
   ok(true, 'a connection that hangs does not hold the page open');
   fake.set = {};
   tweak = { IDLE_MS: 2500 };
+  await unlock(A);
+  await dropIt(A, 'film', [F('loop.webm', Buffer.from(WEBM, 'base64'))]);
+  await view(A);
+  await openDrop(A, 'film');
+  await btn(A, 'Preview loop.webm').click();
+  await A.locator('video').evaluate((v) => { v.muted = true; v.loop = true; return v.play(); });
+  await A.waitForTimeout(4500);
+  ok(await A.locator('video').isVisible(), 'the page does not lock while a video plays');
+  await A.locator('video').evaluate((v) => v.pause());
+  await sees(A, 'minutes without use');
+  ok(await A.locator('video').count() === 0, 'once it is paused the page locks, and the preview is gone');
   await unlock(A);
   ok(await sees(A, 'minutes without use'), 'the page locks when it is not used');
   await unlock(A);

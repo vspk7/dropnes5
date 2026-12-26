@@ -96,7 +96,10 @@ await test('preview goes by content, not by name', () => {
   is.equal(sniff(utf8('<!doctype html>'), 'notes.txt'), null);
   is.equal(sniff(utf8('<svg onload=alert(1)>'), 'a'), null);
   is.equal(sniff(utf8('plain words'), 'page.html'), null);
-  is.equal(sniff(utf8('%PDF-1.7\n\x00'), 'a.pdf'), null);
+  is.equal(sniff(utf8('%PDF-1.7\n\x00'), 'a.pdf').type, 'application/pdf');
+  is.equal(sniff(utf8('%PDF-1.7\n\x00'), 'a.png'), null);
+  is.equal(sniff(utf8('<!doctype html><script>'), 'a.pdf'), null);
+  is.equal(sniff(utf8('just text'), 'a.pdf'), null);
   is.equal(sniff(new Uint8Array([0xFF, 0xFE, 0x68, 0, 0x69, 0]), 'utf16.txt'), null);
   is.equal(sniff(new Uint8Array([0xFF, 0xFB, 0x90, 0x64]), 'a.mp3').show, 'audio');
   is.equal(sniff(utf8('PK\x03\x04'), 'a.zip'), null);

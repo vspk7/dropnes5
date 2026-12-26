@@ -50,6 +50,9 @@ export async function work(run) {
   }
 }
 
+// A playing video is use, although nobody touches the page.
+export const inUse = () => { lastUse = Date.now(); };
+
 export const chooserOpened = () => { choosing = Date.now() + S.CHOOSER_MS; };
 export const chooserClosed = () => { choosing = 0; };
 

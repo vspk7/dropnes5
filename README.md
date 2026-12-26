@@ -43,7 +43,8 @@ a stronger setup, updating.
 
 - Files, whole folders, pasted pictures, text and links. Each drop is one folder and one commit.
 - Drops expire after 7 days unless you press "Keep". Nothing is removed without a click.
-- Shows whether a drop was picked up. Search by name. Preview of pictures, sound, video and text.
+- Shows whether a drop was picked up. Search by name. Preview of pictures, PDF, video (MP4, WebM), sound
+  and text.
 - "Download, then remove". Pause and continue. "Try compressing" when a drop is too big.
 - File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
 - Three locks: six random words (recommended), a passphrase of your own that passes a strength
@@ -123,14 +124,14 @@ removed files out of Git history, other languages.
 | Word list, `vendor/wordlist/` | EFF Large Wordlist for Passphrases | CC BY 4.0 |
 | Common passwords, `vendor/passwords/` | SecLists, `10k-most-common.txt` | MIT |
 
-## Earlier projects
+## Similar projects
 
-The idea is not new. [File Hub](https://github.com/Anandhavaradhan/file_hub) has the same design:
-a static page, a private repo, a locked token in the public repo. Others that lock a token in
-public: [contexter_frontend](https://github.com/o-ludvik/contexter_frontend),
+The idea is not new, and other projects have a similar design. dropnest was written on its own and
+uses none of their code. Some that also lock a token in public:
+[contexter_frontend](https://github.com/o-ludvik/contexter_frontend),
 [barasch/notes](https://github.com/barasch/notes),
 [dotlit.org](https://dotlit.org/testing/web_crypto_api.html).
 [StatiCrypt](https://github.com/robinmoisson/staticrypt) explains well why such a passphrase must
-be long. dropnest uses none of their code.
+be long.
 
 Licence: [MIT](LICENSE).

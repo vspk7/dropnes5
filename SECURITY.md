@@ -25,7 +25,9 @@ tests. Read this page before you trust it with anything.
 - Every upload and download is checked against its Git hash. Saves are never forced, so two
   devices cannot overwrite each other.
 - Dropped files never run in the site. Preview goes by a file's content, not its name, and shows
-  only pictures, sound, video and plain text.
+  only pictures, PDF, sound, video and plain text. A PDF is drawn by the browser's own PDF viewer,
+  walled off from the page. Links and forms inside a PDF still work, so do not trust a PDF from a
+  stranger more here than anywhere else.
 
 ## What it cannot do
 

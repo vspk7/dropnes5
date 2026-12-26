@@ -23,7 +23,8 @@ export const S = {
   STAY_MS: 15 * 60 * 1000,   // how long "Stay unlocked" switches the automatic locks off
   CHOOSER_MS: 2 * 60 * 1000, // how long an open file chooser may hide the page before it locks
   COMPRESS_FROM: 20,
-  MAX_PREVIEW: 20 * MiB,
+  MAX_PREVIEW: 20 * MiB,    // pictures and text
+  MAX_MEDIA: 200 * MiB,     // video, sound and PDF
   PREVIEW_CHARS: 100000,
   MAX_UNPACKED: 1024 * MiB,
   OWN_MIN: 16,
