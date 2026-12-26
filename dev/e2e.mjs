@@ -370,11 +370,9 @@ await part('two devices, lost answers, failures', async () => {
   await btn(A, 'Drop').click();
   ok(await sees(A, 'did not arrive as it was sent'), 'a wrong receipt from GitHub stops the drop');
   await btn(A, 'Remove all').click();
-  fake.set = { limit: true };
+  fake.set = {};
   await A.getByLabel('Name this drop').fill('limit');
   await pickFiles(A, [F('w.txt', 'w')]);
-  await btn(A, 'Drop').click();
-  ok(await sees(A, 'asks for a pause'), 'GitHub\'s request limit has its own message');
   fake.set = { cut: 99 };
   await btn(A, 'Drop').click();
   ok(await sees(A, 'No connection to GitHub'), 'a lost connection has its own message');
@@ -386,6 +384,55 @@ await part('two devices, lost answers, failures', async () => {
   await btn(A, 'Drop').click();
   ok(await sees(A, 'The files repo is public'), 'a repo that became public locks the page before a save');
   fake.private = true;
+});
+
+await part('several at once, and pauses GitHub asks for', async () => {
+  tweak = { LIMIT_WAIT: 1500, TOGETHER: 100000 };
+  await unlock(A);
+  const six = [1, 2, 3, 4, 5, 6].map((n) => F(`s${n}.txt`, `small ${n}`));
+  fake.set = { saveDelay: 250 };
+  fake.most = 0;
+  await dropIt(A, 'many', six);
+  ok(fake.most === 3, 'small files go three at a time', String(fake.most));
+  ok([1, 2, 3, 4, 5, 6].every((n) => content(`many/s${n}.txt`).toString() === `small ${n}`), 'and each arrives under its own name');
+  fake.most = 0;
+  await dropIt(A, 'heavy', [1, 2, 3].map((n) => F(`b${n}.bin`, Buffer.alloc(80000, n))));
+  ok(fake.most === 1, 'large ones go one at a time', String(fake.most));
+  fake.set = {};
+  await A.getByLabel('Name this drop').fill('patient');
+  await pickFiles(A, six);
+  fake.set = { saveDelay: 50 };
+  await btn(A, 'Drop').click();
+  await sees(A, 'Sending');
+  fake.set = { limitN: 4 };
+  ok(await sees(A, 'Continuing by itself in'), 'when GitHub asks for a pause, the page says that it goes on by itself');
+  await A.getByText('into "patient"').waitFor({ timeout: 30000 });
+  ok(paths().filter((p) => p.startsWith('patient/')).length === 6, 'and it does');
+  await A.getByLabel('Name this drop').fill('refused');
+  await pickFiles(A, six.slice(0, 1));
+  fake.set = { limit: true };
+  await btn(A, 'Drop').click();
+  await A.getByText('GitHub asks for a pause: too many').waitFor({ timeout: 45000 });
+  ok(true, 'if GitHub keeps refusing, it stops and says so');
+  fake.set = {};
+  await btn(A, 'Drop').click();
+  await sees(A, 'into "refused"');
+  ok(paths().includes('refused/s1.txt'), 'and the drop can go on later');
+
+  const C = await computer();
+  await unlock(C);
+  fake.set = { saveDelay: 1500 };
+  await C.getByLabel('Name this drop').fill('closed');
+  await pickFiles(C, six);
+  await btn(C, 'Drop').click();
+  await sees(C, 'Sending 1 of 6');
+  let warned = false;
+  C.on('dialog', (d) => { warned = d.type() === 'beforeunload'; d.accept().catch(() => {}); });
+  await C.close({ runBeforeUnload: true });
+  ok(await until(() => C.isClosed()) && warned, 'closing the page during an upload asks first');
+  await new Promise((ok2) => { setTimeout(ok2, 4000); });
+  ok(!paths().some((p) => p.startsWith('closed/')), 'and leaves no half drop behind');
+  fake.set = {};
 });
 
 await part('text, folders, secrets', async () => {

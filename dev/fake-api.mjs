@@ -32,9 +32,12 @@ export function apiServer(fake, site) {
     }
     const chunks = [];
     try { for await (const c of req) chunks.push(c); } catch { return; }
+    const isBlob = req.method === 'POST' && req.url.endsWith('/git/blobs');
+    if (isBlob) { fake.flying = (fake.flying || 0) + 1; fake.most = Math.max(fake.most || 0, fake.flying); }
     const r = await fake.handle(req.method, req.url, req.headers, Buffer.concat(chunks).toString());
     const delay = req.method === 'GET' ? fake.set.getDelay : fake.set.saveDelay;
     if (delay) await new Promise((ok) => { setTimeout(ok, delay); });
+    if (isBlob) fake.flying--;
     if (fake.set.cut) { fake.set.cut--; res.destroy(); return; }
     res.writeHead(r.status, { ...cors, 'access-control-expose-headers': EXPOSE, 'content-type': r.type, 'cache-control': 'private, max-age=60', 'github-authentication-token-expiration': '2030-01-01 00:00:00 UTC' });
     res.end(r.body);

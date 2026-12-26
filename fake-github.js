@@ -64,7 +64,7 @@ export class FakeGitHub {
     this.log.push(`${method} ${url.pathname}${url.search}`);
 
     if (on.deny || headers.authorization !== `Bearer ${this.token}`) return say(401, 'Bad credentials');
-    if (on.limit) return say(403, 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.');
+    if (on.limit || (on.limitN > 0 && on.limitN--)) return say(403, 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.');
     if (method === 'GET' && url.pathname === '/user') return json(200, { login: on.login || this.owner });
     if (method === 'GET' && url.pathname === '/user/repos') {
       if (on.opens) return json(200, on.opens.map((n) => ({ full_name: n, private: true })));

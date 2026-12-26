@@ -13,7 +13,9 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
   const R = `/repos/${enc(owner)}/${enc(repo)}`;
   const saves = []; // times of recent saves, for pacing
   let expires = null;
-  let onWait = null;
+  let onWait = null;  // set while a drop runs: then a pause GitHub asks for is waited out
+  let holdUntil = 0;
+  let holds = 0;
 
   async function pace() {
     for (;;) {
@@ -26,13 +28,35 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     }
   }
 
+  // One wait for all uploads that are on their way.
+  async function hold() {
+    while (Date.now() < holdUntil) {
+      if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
+      onWait?.(Math.ceil((holdUntil - Date.now()) / 1000), true);
+      await sleep(Math.min(1000, holdUntil - Date.now()));
+    }
+  }
+  // True when it makes sense to wait and go on.
+  function mayWait(e) {
+    if (e.kind !== 'limit' || !onWait) return false;
+    if (Date.now() < holdUntil) return true; // another upload was told the same already
+    if (holds >= S.LIMIT_TRIES || e.resetIn > 15 * 60000) return false;
+    holdUntil = Date.now() + Math.max(e.resetIn || 0, S.LIMIT_WAIT * 2 ** holds);
+    holds++;
+    return true;
+  }
+
   async function call(method, path, { body, raw, tries = method === 'GET' ? 3 : 1 } = {}) {
     for (let t = 1; ; t++) {
       if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
       if (method !== 'GET') await pace();
+      await hold();
       try {
-        return await once(method, path, body, raw);
+        const answer = await once(method, path, body, raw);
+        if (method !== 'GET' && Date.now() >= holdUntil) holds = 0;
+        return answer;
       } catch (e) {
+        if (mayWait(e)) { t--; continue; }
         if (t >= tries || (e.kind !== 'network' && e.kind !== 'server')) throw e;
         await sleep(t === 1 ? 1000 : 4000);
       }
@@ -80,7 +104,9 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     const tail = said ? ` GitHub said: "${said}"` : '';
     if (st === 401) return new GhError('GitHub refused the token. It has expired or was revoked. Make a new token and run setup again.', st, 'auth');
     if (st === 429 || (st === 403 && (/rate limit|abuse/i.test(said) || res.headers.get('x-ratelimit-remaining') === '0'))) {
-      return new GhError('GitHub asks for a pause: too many requests in a short time. Wait a few minutes, then try again.' + tail, st, 'limit');
+      const e = new GhError('GitHub asks for a pause: too many requests in a short time. Wait a few minutes, then try again.' + tail, st, 'limit');
+      if (res.headers.get('x-ratelimit-remaining') === '0') e.resetIn = Number(res.headers.get('x-ratelimit-reset')) * 1000 - Date.now() + 1000;
+      return e;
     }
     if (st === 403) return new GhError('GitHub did not allow this. The token may not have "Contents: Read and write" for this repo.' + tail, st, 'denied');
     if (st === 404) return new GhError('GitHub cannot find this. Check the owner and repo name, and that the token was made for this repo.', st, 'missing');

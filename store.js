@@ -339,6 +339,20 @@ export function newJob(folder, items, once) {
   return { folder, once, paused: false, sent: new Map(), tried: [], items: list };
 }
 
+async function sendPiece(s, job, { it, k, key }) {
+  let bytes;
+  try {
+    bytes = new Uint8Array(await (it.whole ? it.blob : it.blob.slice(k * S.PART, (k + 1) * S.PART)).arrayBuffer());
+  } catch {
+    throw new Error(`"${it.path}" could not be read. It may have been changed, moved or deleted since you picked it. Pick it again.`);
+  }
+  if (s.fileKey) bytes = await sealBytes(s.fileKey, bytes, pieceLabel(it.fid, k, it.n));
+  const want = await gitId(bytes);
+  const got = await s.gh.putBlob(bytes);
+  if (got !== want) throw new Error(`"${it.path}" did not arrive as it was sent. Nothing was saved. Try again.`);
+  job.sent.set(key, { sha: want, size: bytes.length, at: s.fileKey ? `.dropnest/data/${hex(rand(16))}` : null });
+}
+
 export async function dropFiles(s, job, onProgress) {
   const now = await loadState(s); // also checks that the repo is still private
   if (!now.head) await startRepo(s);
@@ -347,31 +361,33 @@ export async function dropFiles(s, job, onProgress) {
   places(now, job); // a name that cannot work is said before anything is sent
   const total = uploadsFor(job.items, !!s.fileKey);
   let done = 0;
+  const tasks = [];
   for (const [i, it] of job.items.entries()) {
-    const whole = !s.fileKey && it.blob.size <= S.MAX_WHOLE;
-    const n = whole ? 1 : Math.max(1, Math.ceil(it.blob.size / S.PART));
-    for (let k = 0; k < n; k++) {
-      while (job.paused) { await sleep(150); if (s.gh.stopped) throw new GhError('Locked.', 0, 'locked'); }
-      onProgress?.({ done, total, name: it.path });
-      const key = `${i}:${k}`;
-      if (!job.sent.has(key)) {
-        let bytes;
-        try {
-          bytes = new Uint8Array(await (whole ? it.blob : it.blob.slice(k * S.PART, (k + 1) * S.PART)).arrayBuffer());
-        } catch {
-          throw new Error(`"${it.path}" could not be read. It may have been changed, moved or deleted since you picked it. Pick it again.`);
-        }
-        if (s.fileKey) bytes = await sealBytes(s.fileKey, bytes, pieceLabel(it.fid, k, n));
-        const want = await gitId(bytes);
-        const got = await s.gh.putBlob(bytes);
-        if (got !== want) throw new Error(`"${it.path}" did not arrive as it was sent. Nothing was saved. Try again.`);
-        job.sent.set(key, { sha: want, size: bytes.length, at: s.fileKey ? `.dropnest/data/${hex(rand(16))}` : null });
-      }
-      done++;
-    }
-    it.n = n;
-    it.whole = whole;
+    it.whole = !s.fileKey && it.blob.size <= S.MAX_WHOLE;
+    it.n = it.whole ? 1 : Math.max(1, Math.ceil(it.blob.size / S.PART));
+    for (let k = 0; k < it.n; k++) tasks.push({ it, k, key: `${i}:${k}`, size: it.whole ? it.blob.size : Math.min(S.PART, it.blob.size - k * S.PART) });
   }
+  const unpaused = async () => {
+    while (job.paused) { await sleep(150); if (s.gh.stopped) throw new GhError('Locked.', 0, 'locked'); }
+  };
+  // Small files go a few at a time; a large piece goes alone, so memory stays low.
+  const running = new Set();
+  let bytes = 0;
+  let failure = null;
+  for (const t of tasks) {
+    if (job.sent.has(t.key)) { done++; continue; }
+    while (!failure && running.size && (running.size >= S.AT_ONCE || bytes + t.size > S.TOGETHER)) await Promise.race(running);
+    try { await unpaused(); } catch (e) { failure ||= e; }
+    if (failure) break;
+    onProgress?.({ done, total, name: t.it.path });
+    bytes += t.size;
+    const one = sendPiece(s, job, t).then(() => { done++; onProgress?.({ done, total, name: t.it.path }); }, (e) => { failure ||= e; })
+      .finally(() => { bytes -= t.size; running.delete(one); });
+    running.add(one);
+  }
+  await Promise.all(running); // what is on its way may still arrive, and is then remembered
+  if (failure) throw failure;
+  await unpaused();
   onProgress?.({ done, total, name: '' });
   try {
     await save(s, 'drop', `${job.folder} (${count(job.items.length, 'file')})`, (st) => addDrop(s, st, job), job.tried);
