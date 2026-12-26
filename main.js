@@ -127,6 +127,7 @@ function dropPane(s) {
     p.addEventListener('cancel', chooserClosed);
   }
   const choose = (p) => { chooserOpened(); p.click(); };
+  const pickButton = h('button', { type: 'button', class: 'quiet', onclick: () => choose(pickFiles) }, 'Choose files');
   const summary = h('div', { class: 'summary' });
   const offer = h('div');
   const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Upload progress' });
@@ -141,11 +142,11 @@ function dropPane(s) {
     h('div', { class: 'zone' },
       h('p', {}, 'Drag files or folders here, or'),
       h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'quiet', onclick: () => choose(pickFiles) }, 'Choose files'),
+        pickButton,
         'webkitdirectory' in pickFolder ? h('button', { type: 'button', class: 'quiet', onclick: () => choose(pickFolder) }, 'Choose a folder') : null),
       pickFiles, pickFolder),
-    h('div', { class: 'field' }, h('label', { for: 'text' }, 'Or send text'), text),
     summary, offer,
+    h('div', { class: 'field' }, h('label', { for: 'text' }, 'Or send text'), text),
     h('label', { class: 'tick' }, once, 'Offer to remove this drop once everything in it was downloaded'));
   const el = h('section', { class: 'sheet tag' }, form, h('div', { class: 'row' }, go, pause), bar, st.el);
 
@@ -178,14 +179,21 @@ function dropPane(s) {
     const secrets = files.filter((f) => SECRET.test(f.path));
     const wrong = problem(files);
     fill(summary, files.length || skipped ? [
-      h('p', {}, h('strong', {}, `${count(files.length, 'file')}, ${size(total)}`),
-        files.length ? h('button', { type: 'button', class: 'link', onclick: () => { files = []; skipped = 0; changed(); } }, 'Clear') : null),
+      h('p', {}, h('strong', {}, `Ready to drop: ${count(files.length, 'file')}, ${size(total)}`),
+        files.length ? h('button', { type: 'button', class: 'link', onclick: () => { files = []; skipped = 0; changed(); pickButton.focus(); } }, 'Remove all') : null),
       skipped ? h('p', { class: 'small' }, `${count(skipped, 'file')} inside a .git folder left out.`) : null,
       secrets.length ? h('p', { class: 'warn' }, `These look like keys or passwords: ${secrets.slice(0, 5).map((f) => f.path).join(', ')}${secrets.length > 5 ? ' and more' : ''}. Remove them unless you mean it.`) : null,
       wrong ? h('p', { class: 'note bad' }, wrong) : null,
-      h('ul', { class: 'files' }, files.slice(0, 50).map((f) => h('li', {}, h('span', { class: 'fname' }, f.path), h('span', { class: 'small' }, size(f.blob.size)),
-        h('button', { type: 'button', class: 'link', 'aria-label': `Leave out ${f.path}`, onclick: () => { files = files.filter((x) => x !== f); changed(); } }, 'Leave out')))),
-      files.length > 50 ? h('p', { class: 'small' }, `and ${files.length - 50} more`) : null,
+      h('ul', { class: 'files chosen' }, files.slice(0, S.MAX_UPLOADS).map((f, i) => h('li', {}, h('span', { class: 'fname' }, f.path), h('span', { class: 'small' }, size(f.blob.size)),
+        h('button', { type: 'button', class: 'quiet', 'aria-label': `Remove ${f.path}`, onclick: () => {
+          files = files.filter((x) => x !== f);
+          const at = summary.querySelector('.chosen').scrollTop;
+          changed();
+          // Stay at the same place in the list, for the eye and for the keyboard.
+          const rest = summary.querySelectorAll('.chosen button');
+          if (rest.length) { summary.querySelector('.chosen').scrollTop = at; rest[Math.min(i, rest.length - 1)].focus(); } else pickButton.focus();
+        } }, 'Remove')))),
+      files.length > S.MAX_UPLOADS ? h('p', { class: 'small' }, `and ${files.length - S.MAX_UPLOADS} more`) : null,
     ] : null);
     const packable = files.length && !files.some((f) => f.zip) && (files.length >= S.COMPRESS_FROM || wrong);
     if (!packing) fill(offer, packable ? compressOffer() : null);

@@ -113,6 +113,7 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     blob: (sha) => call('GET', `${R}/git/blobs/${sha}`, { raw: true }),
     compare: (a, b) => call('GET', `${R}/compare/${a}...${b}?per_page=1`),
     lastChange: (path) => call('GET', `${R}/commits?path=${enc(path)}&per_page=1`),
+    me: () => call('GET', '/user'),
     people: () => call('GET', `${R}/collaborators?per_page=100`),
     reach: () => call('GET', '/user/repos?visibility=private&per_page=100'),
     // Can this token write to another repo? Sends a tiny piece that no commit names.

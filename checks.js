@@ -19,6 +19,25 @@ export async function checkRepo(s) {
   return { info, line: line('Files repo is private', true, `${s.gh.owner}/${s.gh.repo} can be opened only by people you added.`) };
 }
 
+// GitHub answers "not found" for a wrong name, a missing repo and a token made for another repo
+// alike. This asks what the token can open, and says which of them it is.
+export async function whyMissing(s) {
+  const want = `${s.gh.owner}/${s.gh.repo}`;
+  const ask = async (run) => { try { return await run(); } catch (e) { if (e.kind === 'auth') throw e; return null; } };
+  const login = (await ask(() => s.gh.me()))?.login;
+  const open = ((await ask(() => s.gh.reach())) || []).filter((r) => r.private).map((r) => r.full_name);
+  const twin = open.find((n) => n.split('/')[1].toLowerCase() === s.gh.repo.toLowerCase());
+  const start = `The token is valid${login ? ` and belongs to the account "${login}"` : ''}, but it cannot open ${want}. `;
+  if (twin) return `${start}It opens ${twin}. In step 2 press "Change" and type "${twin.split('/')[0]}" as the owner.`;
+  if (open.length) {
+    return `${start}It opens ${open.slice(0, 3).join(', ')}${open.length > 3 ? ' and more' : ''}. Change the repo in step 2, or edit the token on GitHub and pick ${want} under "Only select repositories".`;
+  }
+  if (login && login.toLowerCase() !== s.gh.owner.toLowerCase()) {
+    return `${start}You typed "${s.gh.owner}" as the owner. If the files repo is in the account "${login}", change the owner in step 2. If not, sign in to GitHub as "${s.gh.owner}" and make the token there.`;
+  }
+  return `${start}It opens no private repo at all. Check on GitHub that ${want} exists under exactly this name. Then open the token there, press Edit, and under "Repository access" pick "Only select repositories" and this repo. You can keep the same token.`;
+}
+
 // Saving is the only honest proof that the token may save. In an empty repo this writes the
 // first README; otherwise it sends a tiny piece that no commit ever names.
 export async function checkWrite(s, info) {

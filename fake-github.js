@@ -65,7 +65,9 @@ export class FakeGitHub {
 
     if (on.deny || headers.authorization !== `Bearer ${this.token}`) return say(401, 'Bad credentials');
     if (on.limit) return say(403, 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.');
+    if (method === 'GET' && url.pathname === '/user') return json(200, { login: on.login || this.owner });
     if (method === 'GET' && url.pathname === '/user/repos') {
+      if (on.opens) return json(200, on.opens.map((n) => ({ full_name: n, private: true })));
       return json(200, [{ full_name: `${this.owner}/${this.repo}`, private: true }, ...(on.wide ? [{ full_name: `${this.owner}/diary`, private: true }] : [])]);
     }
     const other = /^\/repos\/[^/]+\/([^/]+)\/git\/blobs$/.exec(url.pathname);

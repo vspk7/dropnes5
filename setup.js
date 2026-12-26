@@ -1,7 +1,7 @@
 // Setup, once: a private repo, a token, a lock, and one file to add to the site.
 import { route, show, wordmark } from './app.js';
 import { S } from './settings.js';
-import { checkReach, checkRepo, checkWrite, daysLeft, fetchConfig, siteRepo } from './checks.js';
+import { checkReach, checkRepo, checkWrite, daysLeft, fetchConfig, siteRepo, whyMissing } from './checks.js';
 import { makeGitHub } from './github.js';
 import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, tidy } from './lock.js';
 import { loadLists, pickWords, weaknesses } from './passphrase.js';
@@ -119,14 +119,21 @@ export function setupScreen(oldConfig) {
         if (!/^github_pat_\w+$/.test(t)) throw new Error('This is not a fine-grained token. It must start with github_pat_.');
         const s = { gh: makeGitHub({ token: t, owner: owner.value, repo: repo.value }) };
         say('Asking GitHub…');
-        const { info } = await checkRepo(s);
+        const { info } = await checkRepo(s).catch(async (e) => {
+          if (e.status !== 404) throw e;
+          say('Finding out why…');
+          throw new Error(await whyMissing(s));
+        });
         const reach = await checkReach(s);
         if (reach.ok === false && warned !== t) {
           warned = t;
           throw new Error(`${reach.text} To go on with this token anyway, press the button again.`);
         }
         say('Trying a small save…');
-        await checkWrite(s, info);
+        await checkWrite(s, info).catch((e) => {
+          if (e.status === 404) throw new Error('The token can open the repo, but GitHub refused the test save. On GitHub, edit the token and set "Contents" to "Read and write".');
+          throw e;
+        });
         const st = await loadState(s).catch((e) => { if (/encrypted/.test(e.message)) return null; throw e; });
         const plain = st ? listDrops(st).flatMap((d) => d.files).filter((f) => !f.enc).length : 0;
         s.expires = until.value || null;

@@ -83,7 +83,9 @@ const F = (name, body, mimeType = 'application/octet-stream') => ({ name, mimeTy
 let PASS = '';
 async function toTokenStep(page) {
   await page.goto(URL0);
-  if (await btn(page, 'Token expired or passphrase lost? Run setup again').isVisible().catch(() => false)) await btn(page, 'Token expired or passphrase lost? Run setup again').click();
+  const again = btn(page, 'Token expired or passphrase lost? Run setup again');
+  await again.or(btn(page, 'This is my site')).waitFor();
+  if (await again.isVisible()) await again.click();
   await btn(page, 'This is my site').click();
   await page.getByLabel('Owner (your').fill(who.owner);
   await page.getByLabel('Name of the files repo').fill(who.repo);
@@ -145,6 +147,24 @@ await part('setup and token checks', async () => {
   ok(await sees(A, 'old-style token'), 'an old-style token is refused');
   await tryToken('github_pat_wrong');
   ok(await sees(A, 'expired or was revoked'), 'a token GitHub does not know is refused');
+  // "Not found" from GitHub: the page must say which of the possible reasons it is.
+  const missing = async (o, r, set, want, name) => {
+    fake.set = set;
+    await A.getByRole('button', { name: 'Change' }).nth(1).click();
+    await A.getByLabel('Owner (your').fill(o);
+    await A.getByLabel('Name of the files repo').fill(r);
+    await btn(A, 'Next').click();
+    await tryToken(who.token);
+    ok(await sees(A, want), name);
+  };
+  await missing('other-owner', who.repo, {}, 'type "test-owner" as the owner', 'not found: a repo of the same name in another account is recognised');
+  await missing(who.owner, 'mistyped', {}, 'It opens test-owner/test-files', 'not found: a token for another repo is recognised');
+  await missing('other-owner', 'mistyped', { opens: [] }, 'You typed "other-owner" as the owner', 'not found: a token of another account is recognised');
+  await missing(who.owner, 'mistyped', { opens: [] }, 'It opens no private repo at all', 'not found: a token without the repo is recognised');
+  fake.set = {};
+  await A.getByRole('button', { name: 'Change' }).nth(1).click();
+  await A.getByLabel('Name of the files repo').fill(who.repo);
+  await btn(A, 'Next').click();
   fake.private = false;
   await tryToken(who.token);
   ok(await sees(A, 'The files repo is public'), 'a public files repo is refused at setup');
@@ -300,7 +320,7 @@ await part('names and doubles', async () => {
   await pickFiles(A, [F('q.txt', 'q')]);
   await btn(A, 'Drop').click();
   ok(await sees(A, 'is already the name of a file'), 'a folder cannot take the name of a file');
-  await btn(A, 'Clear').click();
+  await btn(A, 'Remove all').click();
 });
 
 await part('two devices, lost answers, failures', async () => {
@@ -345,7 +365,7 @@ await part('two devices, lost answers, failures', async () => {
   await pickFiles(A, [F('w.txt', 'w')]);
   await btn(A, 'Drop').click();
   ok(await sees(A, 'did not arrive as it was sent'), 'a wrong receipt from GitHub stops the drop');
-  await btn(A, 'Clear').click();
+  await btn(A, 'Remove all').click();
   fake.set = { limit: true };
   await A.getByLabel('Name this drop').fill('limit');
   await pickFiles(A, [F('w.txt', 'w')]);
@@ -400,7 +420,8 @@ await part('text, folders, secrets', async () => {
   ok(await sees(A, '1 file inside a .git folder left out'), 'a .git folder is left out');
   ok(await sees(A, 'These look like keys or passwords'), 'files that look like secrets are pointed out');
   await shot(A, '09-summary');
-  await btn(A, 'Leave out project/.env').click();
+  await btn(A, 'Remove project/.env').click();
+  ok(await btn(A, 'Remove project/src/deep/a.js').evaluate((b) => b === document.activeElement), 'after removing a file the keyboard is at the next one');
   await A.getByLabel('Name this drop').fill('code');
   await btn(A, 'Drop').click();
   await sees(A, 'into "code"');
@@ -413,7 +434,17 @@ await part('text, folders, secrets', async () => {
     document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true }));
   });
   ok(await sees(A, 'dragged.txt'), 'files can be dropped anywhere on the page');
-  await btn(A, 'Clear').click();
+  await btn(A, 'Remove all').click();
+  await pickFiles(A, [F('right.txt', 'r'), F('wrong.txt', 'w')]);
+  const box = await A.locator('.chosen').boundingBox();
+  const under = await A.getByLabel('Or send text').boundingBox();
+  ok(await sees(A, 'wrong.txt') && box.y < under.y, 'chosen files are named right under the buttons');
+  await shot(A, '15-chosen');
+  await btn(A, 'Remove wrong.txt').click();
+  await A.getByLabel('Name this drop').fill('chosen');
+  await btn(A, 'Drop').click();
+  await sees(A, 'into "chosen"');
+  ok(paths().filter((p) => p.startsWith('chosen/')).join() === 'chosen/right.txt', 'a file removed from the list is not sent');
 });
 
 await part('preview', async () => {
@@ -541,6 +572,7 @@ await part('picked up means this very content', async () => {
 });
 
 await part('damage and rewritten history', async () => {
+  await unlock(A); // a new session, so the limit of saves per minute starts afresh
   await view(A);
   const good = content('.dropnest/index.json');
   const n = messages().length;
