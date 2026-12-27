@@ -1102,6 +1102,14 @@ await part('setup on a github.io address', async () => {
   await put('dropnest-passkey-1.json', '{"a":"b+c/d="}\n');
   const l2 = new URL(await G.locator('#try').getByRole('link', { name: 'Open GitHub to save it' }).getAttribute('href'));
   ok(l2.pathname === '/test-owner/dropnest/new/trunk' && l2.searchParams.get('value') === '{"a":"b+c/d="}\n', 'the link follows the branch and keeps every sign');
+  await G.setViewportSize({ width: 375, height: 740 });
+  await G.locator('#try').getByText('Did the GitHub app open instead?').click();
+  await G.locator('#try').getByRole('button', { name: 'Copy the link' }).click();
+  await sees(G, 'Copied.');
+  ok(await G.evaluate(() => navigator.clipboard.readText()) === l2.href, 'on a phone with the GitHub app, the same link can be copied');
+  ok(await G.evaluate(() => document.documentElement.scrollWidth <= 375), 'and all of it fits a phone');
+  await G.locator('#try').screenshot({ path: '/tmp/shots/05-phone.png' }).catch(() => {});
+  await G.setViewportSize({ width: 1280, height: 800 });
   await put('dropnest-config.json', 'the new text');
   await G.locator('#try').getByRole('button', { name: 'Copy the new text' }).click();
   await sees(G, 'Copied. Now open');

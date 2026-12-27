@@ -66,7 +66,18 @@ export function placeFile(name, text, isIt, scope) {
         fetch('./' + name, { cache: 'no-store' }).then((r) => r.ok).catch(() => false),
       ]);
       const on = encodeURIComponent(branch || 'main');
-      const go = (href, label) => h('div', { class: 'row' }, h('a', { class: 'press', href, target: '_blank', rel: 'noopener noreferrer' }, label));
+      const go = (href, label) => {
+        // A phone gives a tapped GitHub link to the GitHub app, which cannot show the filled-in
+        // file. An address that is pasted into the address bar stays in the browser.
+        const note = h('p', { class: 'note', role: 'status' });
+        return [h('div', { class: 'row' }, h('a', { class: 'press', href, target: '_blank', rel: 'noopener noreferrer' }, label)),
+          h('details', { class: 'app' }, h('summary', {}, 'Did the GitHub app open instead?'),
+            h('p', {}, 'The file is not filled in there. Come back here and copy the link.'),
+            h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: async () => {
+              try { await navigator.clipboard.writeText(href); note.textContent = 'Copied.'; } catch { note.textContent = 'Could not copy. Hold the button above and copy its link.'; }
+            } }, 'Copy the link')), note,
+            h('p', {}, 'Then open a new tab in this browser, hold the address bar, choose Paste, and go.'))];
+      };
       const commit = h('li', {}, 'Press ', h('strong', {}, 'Commit changes'), ', and once more in the small window that opens. Change nothing else.');
       const back = h('li', {}, 'Come back to this tab.');
       if (!there) {
@@ -80,14 +91,14 @@ export function placeFile(name, text, isIt, scope) {
             try { await navigator.clipboard.writeText(text); note.textContent = 'Copied. Now open the file on GitHub.'; } catch { note.textContent = 'Could not copy. Use "Do it by hand" below.'; }
           } }, 'Copy the new text')), note,
           go(`https://github.com/${repo}/edit/${on}/${name}`, 'Open the file on GitHub'),
-          h('ol', { class: 'plain' }, h('li', {}, 'Log in if GitHub asks.'), h('li', {}, 'Tap into the text, select all of it, and paste the new text over it.'), commit, back));
+          h('ol', { class: 'plain' }, h('li', {}, 'Log in if GitHub asks.'), h('li', {}, 'Tap into the text, select all of it, and paste the new text over it. If you used "Copy the link", come back and copy the new text again first.'), commit, back));
       }
     };
     fill(area, h('p', { class: 'small' }, 'Preparing the link…'));
     quick();
   }
   return [
-    site ? [area, h('p', { class: 'small' }, 'On a phone the GitHub app may open instead. Then come back, hold the button, and open the link in a new browser tab.'),
+    site ? [area,
       h('details', {}, h('summary', {}, 'Do it by hand'), byHand)] : byHand,
     h('p', {}, 'Wait a minute or two, then press the button below. GitHub can keep serving an older copy for about 10 minutes.'),
     runButton('Is it in place?', async (say) => {

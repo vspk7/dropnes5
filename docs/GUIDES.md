@@ -21,6 +21,9 @@ and test it. Then press "Open GitHub to save it": GitHub opens with a small new 
 in, for example `dropnest-passkey-1.json`. Press "Commit changes". No new token is needed, and the
 passphrase keeps working. Do this only on your own device.
 
+On a phone the GitHub app may open instead of the filled-in page. Go back to dropnest, open "Did the
+GitHub app open instead?", press "Copy the link", and paste it into the address bar of a new tab.
+
 Each device can have its own passkey: do the same there. To take one away, delete its file in the
 site repo. That stops it on the page, but the file stays in the repo's history. If someone else may
 hold the passkey, delete the token and run setup again. After a new setup the old passkey files do
