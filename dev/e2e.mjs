@@ -839,8 +839,30 @@ await part('lock rules', async () => {
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
   await unlock(A);
+  await pickFiles(A, [F('kept.txt', 'k')]);
   await hide(A, true);
-  ok(await sees(A, 'Locked because the page was hidden'), 'hiding the page locks it');
+  await A.waitForTimeout(3000);
+  ok(await btn(A, 'Drop').isVisible(), 'a short look at another tab does not lock');
+  await hide(A, false);
+  ok(await A.locator('.chosen .fname').innerText() === 'kept.txt', 'and the chosen files are still there');
+  const T = await computer();
+  await T.clock.install();
+  await unlock(T);
+  await hide(T, true);
+  await T.clock.runFor(115000);
+  ok(await btn(T, 'Drop').isVisible(), 'after 1 min 55 s hidden it is still open');
+  await T.clock.runFor(7000);
+  ok(await sees(T, 'hidden for 2 minutes'), 'after 2 minutes it locks');
+  await hide(T, false);
+  await unlock(T);
+  for (let i = 0; i < 2; i++) { await hide(T, true); await T.clock.runFor(80000); await hide(T, false); }
+  ok(await btn(T, 'Drop').isVisible(), 'two short looks are not added together');
+  // A phone stops the page's clock: only the time jumps.
+  await hide(T, true);
+  await T.evaluate(() => { const real = Date.now; const at = real() + 130000; Date.now = () => at; });
+  await hide(T, false);
+  ok(await sees(T, 'hidden for 2 minutes'), 'a page that was frozen locks when it comes back');
+  await T.close();
   tweak = { STAY_MS: 6000, IDLE_MS: 2000 };
   await unlock(A);
   await A.getByRole('button', { name: /^Stay unlocked/ }).click();
@@ -857,7 +879,7 @@ await part('lock rules', async () => {
   await A.getByRole('button', { name: /^Stay unlocked/ }).click();
   await A.getByText('minutes without use').waitFor({ timeout: 12000 });
   ok(true, 'a visible page goes back to the normal idle limit');
-  tweak = {};
+  tweak = { HIDE_MS: 1500 };
   await unlock(A);
   await A.getByRole('button', { name: 'Stay unlocked 15 min' }).click();
   await shot(A, '17-stay');
@@ -873,8 +895,7 @@ await part('lock rules', async () => {
   await btn(A, 'Choose files').click();
   await hide(A, true); await hide(A, false);
   ok(await A.getByRole('tab', { name: 'Drop your files' }).isVisible(), 'an open file chooser (as on a phone) does not lock it');
-  await hide(A, true);
-  ok(await sees(A, 'Locked because the page was hidden'), 'after that, hiding locks again');
+  await btn(A, 'Lock').click();
   await unlock(A);
   fake.set.saveDelay = 1200;
   await A.getByLabel('Name this drop').fill('slow');

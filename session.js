@@ -5,7 +5,7 @@ import { S } from './settings.js';
 let session = null;
 let busy = 0;
 let lastUse = Date.now();
-let choosing = 0; // until when an open file chooser may hide the page
+let hiddenAt = 0; // since when the page is out of sight; 0 while it is visible
 let stay = 0;     // until when the user asked the page to stay unlocked
 let onLock = () => {};
 let onStayEnd = () => {};
@@ -15,6 +15,9 @@ export const isBusy = () => busy > 0;
 export const setOnLock = (fn) => { onLock = fn; };
 
 const staying = () => Date.now() < stay;
+// Another tab, another app or a phone's file chooser may hide the page for a short while.
+const hiddenTooLong = () => hiddenAt > 0 && Date.now() - hiddenAt >= S.HIDE_MS;
+const lockHidden = () => lock(`Locked because the page was hidden for ${Math.round(S.HIDE_MS / 60000)} minutes.`);
 // Switches the automatic locks off for a while, or back on. Gives the end time, or 0.
 export function stayUnlocked(on, whenOver) {
   stay = on ? Date.now() + S.STAY_MS : 0;
@@ -31,7 +34,6 @@ export function lock(why = '') {
   session.gh.stop(); // cancels requests on their way
   session.fileKey = null;
   session = null;
-  choosing = 0;
   stay = 0;
   onLock(why, demo);
 }
@@ -45,16 +47,13 @@ export async function work(run) {
     if (mine === session) {
       busy = Math.max(0, busy - 1);
       lastUse = Date.now();
-      if (!busy && document.hidden && !staying() && Date.now() > choosing) lock('Locked because the page was hidden.');
+      if (!busy && !staying() && hiddenTooLong()) lockHidden();
     }
   }
 }
 
 // A playing video is use, although nobody touches the page.
 export const inUse = () => { lastUse = Date.now(); };
-
-export const chooserOpened = () => { choosing = Date.now() + S.CHOOSER_MS; };
-export const chooserClosed = () => { choosing = 0; };
 
 const waiting = () => busy > 0 && !session?.job?.paused;
 
@@ -70,14 +69,15 @@ export function watch() {
       onStayEnd();
     }
     if (Date.now() - lastUse > S.IDLE_MS) lock(`Locked after ${Math.round(S.IDLE_MS / 60000)} minutes without use.`);
-    else if (document.hidden && !busy && choosing && Date.now() > choosing) lock('Locked because the page was hidden.');
+    else if (!busy && hiddenTooLong()) lockHidden();
   }, 1000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (session && !busy && !staying() && Date.now() > choosing) lock('Locked because the page was hidden.');
+      hiddenAt ||= Date.now();
     } else {
-      choosing = 0;
       // A phone may stop a hidden page, clock included. Check again before showing anything.
+      if (!busy && !stay && hiddenTooLong()) lockHidden();
+      hiddenAt = 0;
       if (stay && !staying() && !busy) lock(`Locked because the ${Math.round(S.STAY_MS / 60000)} minutes were over.`);
     }
   });

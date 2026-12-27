@@ -4,7 +4,7 @@ import { S } from './settings.js';
 import { checkAll, daysLeft, people } from './checks.js';
 import { cleanFolder } from './names.js';
 import { mayBeLarge, sniff } from './preview.js';
-import { chooserClosed, chooserOpened, current, inUse, lock, stayUnlocked, work } from './session.js';
+import { current, inUse, lock, stayUnlocked, work } from './session.js';
 import {
   dropFiles, expired, fetchFile, historyRewritten, listDrops, loadState, markGot, newJob, removeExpired, removeFiles, setKeep, uploadsFor,
 } from './store.js';
@@ -153,14 +153,11 @@ function dropPane(s) {
   const pickFolder = h('input', { type: 'file', hidden: true, webkitdirectory: true, 'aria-label': 'Choose a folder' });
   for (const p of [pickFiles, pickFolder]) {
     p.addEventListener('change', () => {
-      chooserClosed();
       add([...p.files].map((f) => ({ path: f.webkitRelativePath || f.name, blob: f })));
       p.value = '';
     });
-    p.addEventListener('cancel', chooserClosed);
   }
-  const choose = (p) => { chooserOpened(); p.click(); };
-  const pickButton = h('button', { type: 'button', class: 'quiet', onclick: () => choose(pickFiles) }, 'Choose files');
+  const pickButton = h('button', { type: 'button', class: 'quiet', onclick: () => pickFiles.click() }, 'Choose files');
   const summary = h('div', { class: 'summary' });
   const offer = h('div');
   const bar = h('progress', { max: 1, value: 0, hidden: true, 'aria-label': 'Upload progress' });
@@ -176,7 +173,7 @@ function dropPane(s) {
       h('p', {}, 'Drag files or folders here, or'),
       h('div', { class: 'row' },
         pickButton,
-        'webkitdirectory' in pickFolder ? h('button', { type: 'button', class: 'quiet', onclick: () => choose(pickFolder) }, 'Choose a folder') : null),
+        'webkitdirectory' in pickFolder ? h('button', { type: 'button', class: 'quiet', onclick: () => pickFolder.click() }, 'Choose a folder') : null),
       pickFiles, pickFolder),
     summary, offer,
     h('div', { class: 'field' }, h('label', { for: 'text' }, 'Or send text'), text),

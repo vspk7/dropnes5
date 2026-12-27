@@ -15,7 +15,8 @@ tests. Read this page before you trust it with anything.
   fixed in the code, so an edited config file cannot weaken them. Every readable field of the
   file is bound into the lock.
 - The unlocked token lives in memory only. The page locks on "Lock", after 5 minutes without use,
-  when it is hidden, and when it is left. Work that is running, such as an upload, finishes
+  after 2 minutes hidden behind another tab or app, and at once when it is left. In those 2 minutes
+  anyone at the device can go back to it, so press "Lock" when you walk away. Work that is running, such as an upload, finishes
   first; a paused upload is dropped after the 5 minutes. "Stay unlocked" switches the
   automatic locks off for 15 minutes; use it only on a device nobody else can reach. Nothing is written to the browser's storage.
 - The Argon2id library is one frozen copy. It runs in a sealed frame that cannot reach the token,

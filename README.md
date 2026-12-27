@@ -64,7 +64,7 @@ a stronger setup, updating.
 | Largest file | 500 MiB (over 25 MiB it is stored in parts) |
 | Uploads in one drop | 300 |
 | Space in the files repo | GitHub advises under 1 GB. The page warns at 800 MB |
-| Lock after no use | 5 minutes, or at once when the page is hidden. A running upload finishes first. "Stay unlocked" switches this off for 15 minutes |
+| Lock after no use | 5 minutes, or 2 minutes after you switch to another tab or app. Leaving or closing the page locks at once. A running upload finishes first. "Stay unlocked" switches this off for 15 minutes |
 
 The size limits are careful guesses. They were not measured on the real GitHub yet.
 

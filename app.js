@@ -115,7 +115,6 @@ function unlockScreen(config, why) {
       };
       await checkPrivate(s);
       if (!go.isConnected) { s.gh.stop(); return; } // the user went on to setup meanwhile
-      if (document.hidden) throw new Error('The page was hidden while unlocking. Unlock again.');
       begin(s);
       mainScreen(s);
     } catch (err) {
