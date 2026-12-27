@@ -103,7 +103,10 @@ div.warn { margin-bottom: 1rem; }
 .zone { border: 2px dashed var(--line); border-radius: .3rem; padding: 2rem 1rem 1.25rem; text-align: center; margin-bottom: 1rem; }
 .zone .row { justify-content: center; }
 .dragging .zone { border-style: solid; border-color: var(--act); background: var(--back); }
-.offer { border-left: 4px solid var(--tag); padding-left: 1rem; margin: 1rem 0; }
+.squeeze { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: 0 0 1.25rem; }
+.squeeze button { flex: none; }
+.squeeze p { flex: 1 1 16rem; margin: 0; }
+.squeeze.needed { border-left: 4px solid var(--tag); padding-left: 1rem; }
 .summary > p { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; margin-bottom: .4rem; }
 progress { width: 100%; height: .6rem; accent-color: var(--act); }
 

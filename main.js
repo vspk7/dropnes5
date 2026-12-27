@@ -135,6 +135,7 @@ const SECRET = /(^|\/)(\.env(\..+)?|\.npmrc|\.netrc|id_(rsa|dsa|ecdsa|ed25519)|c
 
 function dropPane(s) {
   let files = [];      // { path, blob, zip? }
+  let packed = null;   // { file, before, old }: the archive made here and what it was made from
   let skipped = 0;     // files inside .git folders
   let job = null;      // kept after a failure, so what arrived is not sent again
   let asked = null;    // the existing folder the user has agreed to add to
@@ -186,7 +187,7 @@ function dropPane(s) {
     if (running || !more.length) return;
     const keep = more.filter((f) => !/(^|\/)\.git\//i.test(f.path));
     skipped += more.length - keep.length;
-    files.push(...keep);
+    files = [...files, ...keep];   // a new list, so that compressing notices it
     st.say('');
     changed();
   }
@@ -227,13 +228,31 @@ function dropPane(s) {
         } }, 'Remove')))),
       files.length > S.MAX_UPLOADS ? h('p', { class: 'small' }, `and ${files.length - S.MAX_UPLOADS} more`) : null,
     ] : null);
-    const packable = files.length && !files.some((f) => f.zip) && (files.length >= S.COMPRESS_FROM || wrong);
-    if (!packing) fill(offer, packable ? compressOffer() : null);
+    if (packed && !files.includes(packed.file)) packed = null;
+    // A lone archive gains nothing from a second one around it.
+    const packable = files.length && !(files.length === 1 && /\.(zip|7z|rar|t?gz|bz2|xz)$/i.test(files[0].path));
+    if (!packing) fill(offer, packed ? packedNote() : packable ? compressOffer(!!wrong) : null);
     buttons();
     go.textContent = asked ? `Add to "${asked}"` : job?.sent.size ? 'Continue' : 'Drop';
   }
 
-  function compressOffer() {
+  // After compressing: what it saved, and the way back.
+  function packedNote() {
+    const { file, before, old } = packed;
+    const now = file.blob.size;
+    return h('div', { class: 'squeeze' },
+      h('button', { type: 'button', class: 'quiet', onclick: () => {
+        // Files added after compressing stay.
+        files = files.flatMap((f) => (f === file ? before : [f]));
+        packed = null;
+        changed();
+        st.say('Your original files are back.');
+        offer.querySelector('button')?.focus();
+      } }, 'Undo compressing'),
+      h('p', { class: 'small' }, `${size(old)} became ${size(now)}.${now > old * .95 ? ' That saved almost nothing. Undo keeps the previews.' : ''}${old > S.MAX_UNPACKED ? ' It is too large to open on this page later, so open it on your computer.' : ''}`));
+  }
+
+  function compressOffer(needed) {
     const share = squeezedShare(files);
     let stop = null;
     const b = h('button', { type: 'button', class: 'quiet', onclick: async () => {
@@ -245,23 +264,30 @@ function dropPane(s) {
       buttons();
       const before = files;
       const old = before.reduce((n, f) => n + f.blob.size, 0);
+      let done = false;
       await st.run(async (say) => {
         const { blob, inside } = await pack(before, (p) => { bar.hidden = false; bar.value = p; say(`Compressing… ${Math.round(p * 100)}%`); }, stop.signal);
         if (files !== before) { say('The files changed while compressing. Nothing was replaced.', true); return; }
-        files = [{ path: `${name.value.trim() ? cleanFolder(name.value) : 'files'}.zip`, blob, zip: inside }];
+        const file = { path: `${name.value.trim() ? cleanFolder(name.value) : 'files'}.zip`, blob, zip: inside };
+        files = [file];
+        packed = { file, before, old };
         changed();
         const still = problem(files);
-        say(`${size(old)} became ${size(blob.size)}.${still ? ' It still does not fit.' : ' Press Drop to send it.'}`, !!still);
+        say(still ? 'Compressed, but it still does not fit.' : 'Compressed. Press Drop to send it.', !!still);
+        done = true;
       });
       if (stop.signal.aborted) st.say('Compressing was cancelled.');
       stop = null;
       bar.hidden = true;
       packing = false;
       draw();
-    } }, 'Try compressing into one .zip');
-    return h('div', { class: 'offer' },
-      h('p', {}, share > 0.7 ? 'Most of this is photos, video, music or archives. Compressing will save little, but it makes one upload out of many.'
-        : 'Text, documents and code usually shrink well. The result is one .zip that you can open here later.'), b);
+      if (done) offer.querySelector('button')?.focus();
+    } }, 'Compress into one .zip');
+    const many = files.length > 1;
+    return h('div', { class: needed ? 'squeeze needed' : 'squeeze' }, b,
+      h('p', { class: 'small' }, share > 0.7
+        ? `${many ? 'Most of this is' : 'This is'} already compressed (photos, video, PDF, Office files, archives). A .zip will save little${many ? ', but it makes one file out of many' : ''}.`
+        : 'Optional. Text, data and code usually shrink well. Inside a .zip, PDF and video have no preview.'));
   }
 
   async function upload() {
@@ -302,7 +328,7 @@ function dropPane(s) {
     });
     if (s !== current()) return;
     s.gh.onWait = null;
-    if (ok) { files = []; skipped = 0; text.value = ''; name.value = ''; once.checked = false; job = null; asked = null; }
+    if (ok) { files = []; packed = null; skipped = 0; text.value = ''; name.value = ''; once.checked = false; job = null; asked = null; }
     s.job = null;
     if (job) job.paused = false;
     running = false;

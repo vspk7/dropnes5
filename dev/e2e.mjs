@@ -1,6 +1,7 @@
 // The automated run in a real browser.   node dev/e2e.mjs
 // Needs Playwright (npm install playwright, outside this folder), Chrome, and openssl.
 //   CHANNEL=msedge   another browser      SHOTS=<folder>   save pictures of the screens
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -768,7 +769,7 @@ await part('large files in parts', async () => {
   await A.getByRole('tab', { name: 'Drop your files' }).click();
   await pickFiles(A, [F('huge.txt', Buffer.alloc(300001, 'abc '))]);
   ok(await sees(A, 'The largest file dropnest accepts'), 'a file over the limit is refused with both sizes');
-  await btn(A, 'Try compressing into one .zip').click();
+  await btn(A, 'Compress into one .zip').click();
   await sees(A, 'Press Drop to send it');
   await A.getByLabel('Name this drop').fill('squeezed');
   await btn(A, 'Drop').click();
@@ -779,6 +780,41 @@ await part('large files in parts', async () => {
   await z.getByRole('button', { name: /^Open / }).click();
   const got = await download(A, () => z.locator('.files .files li').getByRole('button', { name: 'Download' }).click());
   ok(got.name === 'huge.txt' && got.bytes.length === 300001, 'the archive opens in the page and gives the original file back');
+  // The same button for any drop, with a way back.
+  await A.getByRole('tab', { name: 'Drop your files' }).click();
+  const chosen = () => A.locator('.chosen .fname').allInnerTexts();
+  await pickFiles(A, [F('list.csv', 'a,b,c\n'.repeat(9000))]);
+  ok(await btn(A, 'Compress into one .zip').isVisible() && await btn(A, 'Drop').isEnabled(), 'compressing is offered for one small file, and is optional');
+  await shot(A, '12-compress-offer');
+  await btn(A, 'Compress into one .zip').click();
+  await sees(A, /KiB became|KB became/);
+  await shot(A, '12-compress-done');
+  ok((await chosen()).join() === 'files.zip', 'it leaves one archive');
+  await pickFiles(A, [F('late.txt', 'late')]);
+  await btn(A, 'Undo compressing').click();
+  ok((await chosen()).join() === 'list.csv,late.txt', 'undo brings the files back and keeps one added later');
+  await btn(A, 'Compress into one .zip').click();
+  await sees(A, 'Press Drop to send it');
+  await A.locator('.chosen button').click();
+  ok(!(await A.getByText('Undo compressing').count()) && !(await chosen()).length, 'removing the archive removes the undo');
+  await pickFiles(A, [F('done.zip', 'PK')]);
+  ok((await chosen()).length === 1 && !(await A.getByText('Compress into one .zip').count()), 'a lone archive is not offered a second one');
+  await btn(A, 'Remove all').click();
+  await pickFiles(A, [F('photo.jpg', randomBytes(50000))]);
+  ok(await sees(A, 'will save little'), 'files that are compressed already get a warning first');
+  await btn(A, 'Compress into one .zip').click();
+  ok(await sees(A, 'saved almost nothing'), 'and the result says when it saved nothing');
+  await btn(A, 'Undo compressing').click();
+  await btn(A, 'Remove all').click();
+  await pickFiles(A, [F('slow.bin', randomBytes(40 * 1024 * 1024))]);
+  await btn(A, 'Compress into one .zip').click();
+  await btn(A, 'Cancel compressing').waitFor();
+  await pickFiles(A, [F('meanwhile.txt', 'x')]);
+  ok(await sees(A, 'Nothing was replaced') && (await chosen()).join() === 'slow.bin,meanwhile.txt', 'a file added while compressing is not lost');
+  await btn(A, 'Remove all').click();
+  await pickFiles(A, [F('photo.jpg', randomBytes(50000))]);
+  await dropIt(A, 'undone', []);
+  ok(paths().includes('undone/photo.jpg') && !paths().some((p) => /^undone\/.*zip/.test(p)), 'after an undo the original is sent, not the archive');
   tweak = { MAX_UPLOADS: 2 };
   await unlock(A);
   await pickFiles(A, [F('1', '1'), F('2', '2'), F('3', '3')]);

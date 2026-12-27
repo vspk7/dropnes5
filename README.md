@@ -49,7 +49,9 @@ a stronger setup, updating.
   and text.
 - Sends three small files at a time. If GitHub asks for a pause or the internet drops, it waits and
   goes on by itself, as long as the page stays open.
-- "Download, then remove". Pause and continue. "Try compressing" when a drop is too big.
+- "Download, then remove". Pause and continue.
+- "Compress into one .zip" before sending, if you want to, with an undo. Nothing is compressed unless you
+  press it. The size limit counts after compressing.
 - File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
 - Three locks: six random words (recommended), a passphrase of your own that passes a strength
   check, or a passkey. A passkey can also be **added beside the passphrase**, for quick unlock on
