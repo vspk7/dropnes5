@@ -17,13 +17,20 @@ the file key can be carried over.
 ## Add a passkey for quick unlock
 
 On the unlock screen choose "Add a passkey for quick unlock", type your passphrase, make the passkey
-and test it. Then put the new `dropnest-config.json` on the site. No new token is needed, and the
+and test it. Then press "Open GitHub to save it": GitHub opens with a small new file already filled
+in, for example `dropnest-passkey-1.json`. Press "Commit changes". No new token is needed, and the
 passphrase keeps working. Do this only on your own device.
+
+Each device can have its own passkey: do the same there. To take one away, delete its file in the
+site repo. That stops it on the page, but the file stays in the repo's history. If someone else may
+hold the passkey, delete the token and run setup again. After a new setup the old passkey files do
+nothing; delete them and add the passkeys again.
 
 ## The passphrase is lost
 
 If you added a passkey: on the unlock screen choose "Passphrase forgotten? Make new words with your
-passkey", write the new words down, and put the new `dropnest-config.json` on the site.
+passkey", write the new words down, and put the new `dropnest-config.json` on the site. Passkeys on your other
+devices must then be added again.
 
 Without a passkey: same steps as for an ended token. The files are not affected, **unless file encryption was on**: then nobody
 can open them any more.

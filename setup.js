@@ -1,7 +1,7 @@
 // Setup, once: a private repo, a token, a lock, and one file to add to the site.
 import { route, show, wordmark } from './app.js';
 import { S } from './settings.js';
-import { checkReach, checkRepo, checkWrite, daysLeft, fetchConfig, siteRepo, whyMissing } from './checks.js';
+import { checkReach, checkRepo, checkWrite, daysLeft, siteRepo, whyMissing } from './checks.js';
 import { makeGitHub } from './github.js';
 import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, tidy } from './lock.js';
 import { loadLists, pickWords, weaknesses } from './passphrase.js';
@@ -42,21 +42,59 @@ export function runButton(label, run, cls, scope) {
 }
 
 // "Download the config file and put it on the site." The last step of every change to the lock.
-export function placeConfig(config, scope) {
+export const placeConfig = (config, scope) => placeFile('dropnest-config.json', JSON.stringify(config, null, 2) + '\n',
+  (now) => now.setupId === config.setupId && now.cipher?.iv === config.cipher.iv && now.backup?.cipher?.iv === config.backup?.cipher.iv, scope);
+
+// Puts one small file on the site. The page itself cannot: its token must never be able to change
+// the site. So GitHub opens with the file filled in, and the user only commits it. A file that is
+// there already cannot be filled in by a link, so then the text is copied and pasted.
+// The text is public in any case: it is locked, and it ends up in the public site repo.
+export function placeFile(name, text, isIt, scope) {
   const site = siteRepo();
-  const text = JSON.stringify(config, null, 2) + '\n';
-  return [
-    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => saveToDisk(new Blob([text]), 'dropnest-config.json') }, 'Download dropnest-config.json')),
+  const byHand = [
+    h('div', { class: 'row' }, h('button', { type: 'button', class: site ? 'quiet' : '', onclick: () => saveToDisk(new Blob([text]), name) }, `Download ${name}`)),
     h('ol', { class: 'plain' },
       h('li', {}, site ? out(`https://github.com/${site.owner}/${site.repo}`, 'Open your site repo') : 'Open your site repo on GitHub', '. Choose "Add file", then "Upload files".'),
-      h('li', {}, 'Drag the file in, choose to commit directly to the branch your site uses (main or master), and commit. Its name must be exactly dropnest-config.json.'),
-      h('li', {}, 'Wait a minute or two, then press the button below. GitHub can keep serving an older copy for about 10 minutes.')),
-    runButton('Is it in place?', async (say) => {
-      const now = await fetchConfig().catch(() => null);
-      if (!now) throw new Error('The file is not there yet. Wait a minute and try again.');
-      if (now.setupId !== config.setupId || now.cipher?.iv !== config.cipher.iv || now.backup?.cipher?.iv !== config.backup?.cipher.iv) {
-        throw new Error('The site still serves an older config file. Wait a few minutes and try again.');
+      h('li', {}, `Add the file, choose to commit directly to the branch your site uses (main or master), and commit. Its name must be exactly ${name}.`)),
+  ];
+  const area = h('div');
+  if (site) {
+    const repo = [site.owner, site.repo].map(encodeURIComponent).join('/');
+    const quick = async () => {
+      const [branch, there] = await Promise.all([
+        fetch(`https://api.github.com/repos/${repo}`).then((r) => r.json()).then((r) => r.default_branch).catch(() => ''),
+        fetch('./' + name, { cache: 'no-store' }).then((r) => r.ok).catch(() => false),
+      ]);
+      const on = encodeURIComponent(branch || 'main');
+      const go = (href, label) => h('div', { class: 'row' }, h('a', { class: 'press', href, target: '_blank', rel: 'noopener noreferrer' }, label));
+      const commit = h('li', {}, 'Press ', h('strong', {}, 'Commit changes'), ', and once more in the small window that opens. Change nothing else.');
+      const back = h('li', {}, 'Come back to this tab.');
+      if (!there) {
+        fill(area, h('p', {}, 'GitHub opens with the file already filled in.'),
+          go(`https://github.com/${repo}/new/${on}?filename=${encodeURIComponent(name)}&value=${encodeURIComponent(text)}`, 'Open GitHub to save it'),
+          h('ol', { class: 'plain' }, h('li', {}, 'Log in if GitHub asks. Use the account that owns the site repo.'), commit, back));
+      } else {
+        const note = h('p', { class: 'note', role: 'status' });
+        fill(area, h('p', {}, `Your site already has a ${name}. Replace its text with the new one.`),
+          h('div', { class: 'row' }, h('button', { type: 'button', onclick: async () => {
+            try { await navigator.clipboard.writeText(text); note.textContent = 'Copied. Now open the file on GitHub.'; } catch { note.textContent = 'Could not copy. Use "Do it by hand" below.'; }
+          } }, 'Copy the new text')), note,
+          go(`https://github.com/${repo}/edit/${on}/${name}`, 'Open the file on GitHub'),
+          h('ol', { class: 'plain' }, h('li', {}, 'Log in if GitHub asks.'), h('li', {}, 'Tap into the text, select all of it, and paste the new text over it.'), commit, back));
       }
+    };
+    fill(area, h('p', { class: 'small' }, 'Preparing the link…'));
+    quick();
+  }
+  return [
+    site ? [area, h('p', { class: 'small' }, 'On a phone the GitHub app may open instead. Then come back, hold the button, and open the link in a new browser tab.'),
+      h('details', {}, h('summary', {}, 'Do it by hand'), byHand)] : byHand,
+    h('p', {}, 'Wait a minute or two, then press the button below. GitHub can keep serving an older copy for about 10 minutes.'),
+    runButton('Is it in place?', async (say) => {
+      const r = await fetch('./' + name, { cache: 'no-store' }).catch(() => null);
+      const now = r?.ok ? await r.json().catch(() => ({})) : null;
+      if (!now) throw new Error('The file is not there yet. Wait a minute and try again.');
+      if (!isIt(now)) throw new Error('The site still serves an older file. Wait a few minutes and try again.');
       say('It is in place.');
       route();
     }, '', scope),

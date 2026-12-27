@@ -1,6 +1,7 @@
 // One set of checks, used by setup and by "Check my setup".
 // Each check gives { name, ok: true | false | null, text }. Null means it could not be decided.
 import { S } from './settings.js';
+import { goodPasskey } from './lock.js';
 import { checkPrivate, startRepo } from './store.js';
 import { count, day, sha256hex, sleep, utf8 } from './util.js';
 
@@ -90,6 +91,22 @@ export async function fetchConfig() {
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`The site answered ${r.status} for dropnest-config.json. Try again in a moment.`);
   return r.json();
+}
+
+// The passkeys that were added after setup: dropnest-passkey-1.json, -2 and so on, up to the first
+// number that is free. One that is damaged or belongs to an older setup is left out.
+export async function fetchPasskeys(config) {
+  const more = [];
+  let n = 1;
+  for (; n <= S.MAX_PASSKEYS; n++) {
+    try {
+      const r = await fetch(`./dropnest-passkey-${n}.json`, { cache: 'no-store' });
+      if (r.status === 404) break;
+      const k = r.ok ? await r.json() : null;
+      if (goodPasskey(k) && k.setupId === config.setupId) more.push(k);
+    } catch { /* the passphrase works without it */ }
+  }
+  return { more, free: n <= S.MAX_PASSKEYS ? n : 0 };
 }
 
 async function siteFiles() {

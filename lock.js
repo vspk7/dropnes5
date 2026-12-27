@@ -81,15 +81,21 @@ export async function passkeyKey(secret) {
   return new Uint8Array(bits);
 }
 
-async function askPasskey(credId, salt) {
+const url64 = (s) => s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// keys: [{ credId, salt }]. The device answers with one of them.
+async function askPasskey(keys) {
   const cred = await navigator.credentials.get({ publicKey: {
     challenge: rand(32),
-    allowCredentials: [{ type: 'public-key', id: credId }],
+    allowCredentials: keys.map((k) => ({ type: 'public-key', id: unb64(k.credId) })),
     userVerification: 'required',
-    extensions: { prf: { eval: { first: salt } } },
+    extensions: { prf: keys.length === 1 ? { eval: { first: unb64(keys[0].salt) } }
+      : { evalByCredential: Object.fromEntries(keys.map((k) => [url64(k.credId), { first: unb64(k.salt) }])) } },
   } });
   const first = cred?.getClientExtensionResults()?.prf?.results?.first;
-  return first ? new Uint8Array(first) : null;
+  if (!first) return null;
+  const id = b64(new Uint8Array(cred.rawId));
+  return { secret: new Uint8Array(first), key: keys.find((k) => k.credId === id) || keys[0] };
 }
 
 export async function makePasskey() {
@@ -105,11 +111,12 @@ export async function makePasskey() {
   const credId = new Uint8Array(cred.rawId);
   const got = cred.getClientExtensionResults()?.prf?.results?.first;
   // Some devices only answer when asked a second time.
-  const secret = got ? new Uint8Array(got) : await askPasskey(credId, salt);
+  const passkey = { credId: b64(credId), salt: b64(salt) };
+  const secret = got ? new Uint8Array(got) : (await askPasskey([passkey]))?.secret;
   if (!secret) {
     fail('This device cannot use a passkey for locking. A passkey named "dropnest" was made; you can delete it in your passkey settings. Choose a passphrase instead.');
   }
-  return { passkey: { credId: b64(credId), salt: b64(salt) }, secret };
+  return { passkey, secret };
 }
 
 // ---- the config file ----
@@ -165,24 +172,30 @@ async function openUp(cipher, setupId, raw, additionalData, why) {
   return out;
 }
 
-// ---- a passkey beside the passphrase ----
+// ---- passkeys beside the passphrase ----
 // The same secret, locked a second time with a passkey. Either one opens the page. It is bound
 // to this setup and this passkey, so it cannot be moved into another config file.
 
 const PASSKEY_WRONG = 'The passkey does not fit this config file. The file was changed or belongs to another setup.';
 const boundBackup = (c, k) => utf8(['dropnest-backup', c.v, c.setupId, c.created, k.credId, k.salt].join('|'));
 
-export async function withPasskey(c, secret, { credId, salt }, raw) {
+export async function sealForPasskey(c, secret, { credId, salt }, raw) {
   const passkey = { credId, salt };
-  return { ...c, backup: { ...passkey, cipher: await lockUp(secret, c.setupId, raw, boundBackup(c, passkey)) } };
+  return { ...passkey, cipher: await lockUp(secret, c.setupId, raw, boundBackup(c, passkey)) };
 }
+
+// One can be inside the config file (backup). The others are files of their own, one for each
+// device; app.js reads them into "more".
+export const goodPasskey = (k) => !!k && [k.credId, k.salt, k.cipher?.iv, k.cipher?.data].every((x) => typeof x === 'string');
+export const passkeysOf = (c) => (c.passphraseKind === 'passkey' ? [] : [c.backup, ...(c.more || [])].filter(goodPasskey));
 
 // Gives the secret, and the key, so that new words can keep the same passkey.
 export async function openWithPasskey(c) {
-  const answer = await askPasskey(unb64(c.backup.credId), unb64(c.backup.salt));
+  const answer = await askPasskey(passkeysOf(c));
   if (!answer) fail('The passkey answered, but without the secret dropnest needs.');
-  const raw = await passkeyKey(answer);
-  return { secret: await openUp(c.backup.cipher, c.setupId, raw, boundBackup(c, c.backup), PASSKEY_WRONG), raw };
+  const raw = await passkeyKey(answer.secret);
+  const key = answer.key;
+  return { secret: await openUp(key.cipher, c.setupId, raw, boundBackup(c, key), PASSKEY_WRONG), raw, key };
 }
 
 export function checkConfig(c) {
@@ -193,8 +206,7 @@ export function checkConfig(c) {
   } else if (c.passphraseKind === 'generated' || c.passphraseKind === 'own') checkKdf(c.kdf);
   else fail(BAD_FILE);
   // A damaged passkey part must not keep the passphrase from working.
-  const b = c.backup;
-  if (b && [b.credId, b.salt, b.cipher?.iv, b.cipher?.data].some((x) => typeof x !== 'string')) delete c.backup;
+  if (c.backup && !goodPasskey(c.backup)) delete c.backup;
   return c;
 }
 
@@ -203,9 +215,9 @@ export async function openConfig(c, passphrase, onProgress) {
   const isKey = c.passphraseKind === 'passkey';
   let raw;
   if (isKey) {
-    const secret = await askPasskey(unb64(c.passkey.credId), unb64(c.passkey.salt));
-    if (!secret) fail('The passkey answered, but without the secret dropnest needs.');
-    raw = await passkeyKey(secret);
+    const answer = await askPasskey([c.passkey]);
+    if (!answer) fail('The passkey answered, but without the secret dropnest needs.');
+    raw = await passkeyKey(answer.secret);
   } else {
     raw = await argon(utf8(tidy(passphrase, c.passphraseKind)), c.kdf, onProgress);
   }

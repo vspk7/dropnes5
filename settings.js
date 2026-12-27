@@ -21,6 +21,7 @@ export const S = {
   // Choices.
   IDLE_MS: 5 * 60 * 1000,
   STAY_MS: 15 * 60 * 1000,   // how long "Stay unlocked" switches the automatic locks off
+  MAX_PASSKEYS: 8,           // passkey files looked for on the site
   HIDE_MS: 2 * 60 * 1000,    // how long another tab or app may hide the page before it locks
   MAX_PREVIEW: 20 * MiB,    // pictures and text
   MAX_MEDIA: 200 * MiB,     // video, sound and PDF

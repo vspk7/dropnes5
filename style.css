@@ -31,6 +31,7 @@ p { margin: 0 0 .75rem; }
 a { color: var(--act); }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { min-height: 2.5rem; padding: .4rem 1rem; border: 1px solid var(--act); border-radius: .3rem; background: var(--act); color: var(--on-act); cursor: pointer; overflow-wrap: anywhere; }
+a.press { display: inline-flex; align-items: center; min-height: 3rem; padding: .4rem 1.2rem; border-radius: .3rem; background: var(--act); color: var(--on-act); font-weight: 600; text-decoration: none; }
 button.quiet { background: transparent; color: var(--act); }
 button.link { min-height: 1.75rem; padding: .15rem 0; border: 0; background: none; color: var(--act); text-decoration: underline; text-underline-offset: .15em; text-align: left; }
 button.armed { background: var(--bad); border-color: var(--bad); color: var(--sheet); }

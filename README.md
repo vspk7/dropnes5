@@ -34,7 +34,8 @@ page, and a private one for the files.
    `main`, folder `/ (root)`, Save. (If you pushed with Git, the branch may be called `master`.) Tick "Enforce HTTPS". After a minute or two the page is at
    `https://YOUR-NAME.github.io/dropnest/`.
 3. **Open the page.** It walks you through the rest: the private repo, the token, your
-   passphrase, and one small file (`dropnest-config.json`) to add to the public repo.
+   passphrase, and one small file (`dropnest-config.json`) to add to the public repo. GitHub opens
+   with that file filled in, and you press "Commit changes".
 
 Want to look first? Add `?demo=1` to the address. The demo needs no account and uploads nothing.
 
@@ -54,8 +55,9 @@ a stronger setup, updating.
   press it. The size limit counts after compressing.
 - File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
 - Three locks: six random words (recommended), a passphrase of your own that passes a strength
-  check, or a passkey. A passkey can also be **added beside the passphrase**, for quick unlock on
-  your own device and for making new words when the old ones are forgotten.
+  check, or a passkey. Passkeys can also be **added beside the passphrase**, one for each of your
+  devices, for quick unlock and for making new words when the old ones are forgotten. GitHub opens
+  with the file filled in, so saving one is a press on "Commit changes".
 - Optional: encrypt files and names before upload.
 - "Check my setup" tests the repo, the token and the site's files at any time.
 

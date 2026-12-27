@@ -19,9 +19,11 @@ const fake = new FakeGitHub(who);
 // ---- servers; settings.js can be handed out with smaller numbers ----
 let config = null;
 let tweak = {};
+let keyFiles = {};
 let noUnderscore = false;
 const site = siteServer(async (name) => {
   if (name === 'dropnest-config.json') return config;
+  if (/^dropnest-passkey-/.test(name)) return keyFiles[name] ?? null;
   if (name === 'sw-test.js') return '';
   if (noUnderscore && /(^|\/)_/.test(name)) return null;
   if (name === 'settings.js' && Object.keys(tweak).length) {
@@ -105,7 +107,8 @@ async function toLockStep(page) {
 }
 async function finishSetup(page) {
   await btn(page, 'Lock the token').click();
-  await btn(page, 'Download dropnest-config.json').waitFor({ timeout: 40000 });
+  await btn(page, 'Is it in place?').waitFor({ timeout: 40000 });
+  if (await page.getByText('Do it by hand', { exact: true }).isVisible()) await page.getByText('Do it by hand', { exact: true }).click();
   const d = await download(page, () => btn(page, 'Download dropnest-config.json').click());
   config = d.bytes.toString();
   return d;
@@ -806,10 +809,20 @@ await part('large files in parts', async () => {
   ok(await sees(A, 'saved almost nothing'), 'and the result says when it saved nothing');
   await btn(A, 'Undo compressing').click();
   await btn(A, 'Remove all').click();
-  await pickFiles(A, [F('slow.bin', randomBytes(40 * 1024 * 1024))]);
+  // Compressing stands still until the test lets it go on.
+  await A.evaluate(() => {
+    const Real = CompressionStream;
+    const gate = new Promise((ok) => { window.goOn = () => { window.CompressionStream = Real; ok(); }; });
+    window.CompressionStream = function Held(f) {
+      const hold = new TransformStream({ async transform(b, c) { await gate; c.enqueue(b); } });
+      return { writable: hold.writable, readable: hold.readable.pipeThrough(new Real(f)) };
+    };
+  });
+  await pickFiles(A, [F('slow.bin', randomBytes(200000))]);
   await btn(A, 'Compress into one .zip').click();
   await btn(A, 'Cancel compressing').waitFor();
   await pickFiles(A, [F('meanwhile.txt', 'x')]);
+  await A.evaluate(() => window.goOn());
   ok(await sees(A, 'Nothing was replaced') && (await chosen()).join() === 'slow.bin,meanwhile.txt', 'a file added while compressing is not lost');
   await btn(A, 'Remove all').click();
   await pickFiles(A, [F('photo.jpg', randomBytes(50000))]);
@@ -1065,10 +1078,36 @@ await part('setup on a github.io address', async () => {
   await G.getByText('How do you want to unlock?').waitFor();
   fake.set = {};
   await generated(G);
+  let branch = 'main';
+  await G.route('https://api.github.com/repos/test-owner/dropnest', (r) => r.fulfill({ json: { default_branch: branch } }));
   await finishSetup(G);
+  const made = config;
+  config = null;
+  const link = new URL(await G.getByRole('link', { name: 'Open GitHub to save it' }).getAttribute('href'));
+  ok(link.origin + link.pathname === 'https://github.com/test-owner/dropnest/new/main' && link.searchParams.get('filename') === 'dropnest-config.json' && link.searchParams.get('value') === made, 'GitHub opens with the config file filled in');
+  ok(link.href.length < 6000, 'and the address is not too long', link.href.length);
+  await shot(G, '05-commit');
+  await btn(G, 'Is it in place?').click();
+  ok(await sees(G, 'The file is not there yet'), 'it says when the file is not there yet');
+  config = made;
   await btn(G, 'Is it in place?').click();
   await G.locator('#pass').fill(PASS);
   await btn(G, 'Unlock').click();
+  branch = 'trunk';
+  const put = (name, text) => G.evaluate(async ([n, t]) => {
+    const { placeFile } = await import('./setup.js'); const { h } = await import('./util.js');
+    document.querySelector('#try')?.remove();
+    const el = h('div', { id: 'try' }); el.append(...[placeFile(n, t, () => true, () => el)].flat(9).filter(Boolean)); document.body.append(el);
+  }, [name, text]);
+  await put('dropnest-passkey-1.json', '{"a":"b+c/d="}\n');
+  const l2 = new URL(await G.locator('#try').getByRole('link', { name: 'Open GitHub to save it' }).getAttribute('href'));
+  ok(l2.pathname === '/test-owner/dropnest/new/trunk' && l2.searchParams.get('value') === '{"a":"b+c/d="}\n', 'the link follows the branch and keeps every sign');
+  await put('dropnest-config.json', 'the new text');
+  await G.locator('#try').getByRole('button', { name: 'Copy the new text' }).click();
+  await sees(G, 'Copied. Now open');
+  ok(await G.evaluate(() => navigator.clipboard.readText()) === 'the new text' && await G.locator('#try').getByRole('link', { name: 'Open the file on GitHub' }).getAttribute('href') === 'https://github.com/test-owner/dropnest/edit/trunk/dropnest-config.json', 'a file that is there already is copied and opened for editing');
+  await G.locator('#try').screenshot({ path: '/tmp/shots/05-replace.png' }).catch(() => {});
+  await G.evaluate(() => document.querySelector('#try').remove());
   await btn(G, 'Check my setup').click();
   await sees(G, 'cannot change this site');
   const t = await G.locator('.checks').innerText();
@@ -1216,7 +1255,7 @@ await part('words and a passkey together', async () => {
   const cdp = await K.context().newCDPSession(K);
   await cdp.send('WebAuthn.enable');
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  const take = async () => { const d = await download(K, () => btn(K, 'Download dropnest-config.json').click()); return d.bytes.toString(); };
+  const take = async (name = 'dropnest-config.json') => { const d = await download(K, () => btn(K, `Download ${name}`).click()); return d.bytes.toString(); };
   await K.goto(URL0);
   ok(await sees(K, 'Unlock your nest') && !(await btn(K, 'Unlock with your passkey').isVisible()), 'without a passkey there is no passkey button');
   await btn(K, 'Add a passkey for quick unlock').click();
@@ -1231,14 +1270,15 @@ await part('words and a passkey together', async () => {
   await btn(K, 'Continue').click();
   await btn(K, 'Make the passkey').click();
   await btn(K, 'Test the passkey').click();
-  const withKey = await take();
+  const file1 = await take('dropnest-passkey-1.json');
   await shot(K, '18-passkey');
   await btn(K, 'Is it in place?').click();
-  ok(await sees(K, 'still serves an older config file'), 'the page notices that the old file is still served');
-  config = withKey;
-  const c = JSON.parse(withKey); const old = JSON.parse(KEEP);
-  ok(c.cipher.data === old.cipher.data && c.kdf.salt === old.kdf.salt && c.backup.credId, 'the passphrase lock is untouched, the passkey is added beside it');
-  ok(!/github_pat|test-files|test-owner/.test(withKey), 'the new file shows no token and no repo name');
+  ok(await sees(K, 'The file is not there yet'), 'the page notices that the file is not on the site');
+  keyFiles['dropnest-passkey-1.json'] = file1;
+  const one = JSON.parse(file1);
+  // The way it was before: the passkey inside the config file.
+  const withKey = JSON.stringify({ ...JSON.parse(KEEP), backup: { credId: one.credId, salt: one.salt, cipher: one.cipher } });
+  ok(!/github_pat|test-files|test-owner/.test(file1), 'the new file shows no token and no repo name');
   await btn(K, 'Is it in place?').click();
   await btn(K, 'Unlock with your passkey').click();
   await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
@@ -1250,8 +1290,32 @@ await part('words and a passkey together', async () => {
   const other = await computer();
   await unlock(other, plainPass);
   ok(true, 'and on a computer without the passkey');
+  // A second device gets its own passkey, in its own file.
+  const cdp2 = await other.context().newCDPSession(other);
+  await cdp2.send('WebAuthn.enable');
+  await cdp2.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await btn(other, 'Lock').click();
+  await btn(other, 'Add a passkey for another device').click();
+  await other.locator('#oldwords').fill(plainPass);
+  await btn(other, 'Continue').click();
+  await btn(other, 'Make the passkey').click();
+  await btn(other, 'Test the passkey').click();
+  const d2 = await download(other, () => btn(other, 'Download dropnest-passkey-2.json').click());
+  keyFiles['dropnest-passkey-2.json'] = d2.bytes.toString();
+  await btn(other, 'Is it in place?').click();
+  for (const [page, which] of [[other, 'second'], [K, 'first']]) {
+    if (page === K) await btn(K, 'Lock').click();
+    await btn(page, 'Unlock with your passkey').click();
+    await page.getByRole('tab', { name: 'Drop your files' }).waitFor();
+    ok(true, `with two passkeys on the site, the ${which} device opens with its own`);
+  }
   await other.context().close();
   await btn(K, 'Lock').click();
+  { const x = JSON.parse(file1); x.setupId = 'ffffffffffffffff'; keyFiles = { 'dropnest-passkey-1.json': JSON.stringify(x), 'dropnest-passkey-2.json': 'broken' }; }
+  await K.goto(URL0);
+  await btn(K, 'Add a passkey for quick unlock').waitFor();
+  ok(!(await btn(K, 'Unlock with your passkey').isVisible()), 'passkey files of an older setup, or broken ones, are left out');
+  keyFiles = {};
 
   for (const [name, edit] of [['setup id', (x) => { x.setupId = 'ffffffffffffffff'; }], ['passkey salt', (x) => { x.backup.salt = x.kdf.salt; }], ['locked part', (x) => { x.backup.cipher.data = x.cipher.data; x.backup.cipher.iv = x.cipher.iv; }]]) {
     const x = JSON.parse(withKey); edit(x); config = JSON.stringify(x);

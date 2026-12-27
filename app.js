@@ -1,8 +1,8 @@
 // Start here. Guards first, then: setup, unlock, or the main screen.
 import { FakeGitHub } from './fake-github.js';
 import { makeGitHub } from './github.js';
-import { checkConfig, loadFrame, openConfig, openWithPasskey, passkeyPossible } from './lock.js';
-import { fetchConfig } from './checks.js';
+import { checkConfig, loadFrame, openConfig, openWithPasskey, passkeyPossible, passkeysOf } from './lock.js';
+import { fetchConfig, fetchPasskeys } from './checks.js';
 import { mainScreen } from './main.js';
 import { addPasskeyScreen, newWordsScreen } from './passkey.js';
 import { begin, setOnLock, watch } from './session.js';
@@ -60,6 +60,7 @@ export async function route(why = '') {
   try {
     config = await fetchConfig();
     if (config) checkConfig(config);
+    if (config && config.passphraseKind !== 'passkey' && passkeyPossible()) Object.assign(config, await fetchPasskeys(config));
   } catch (e) {
     const damaged = e instanceof SyntaxError || !/^(The site answered|Failed to fetch|Load failed|NetworkError)/.test(e.message);
     show(wordmark(), h('section', { class: 'sheet' },
@@ -88,7 +89,7 @@ function unlockScreen(config, why) {
     seen.textContent = box.type === 'password' ? 'Show' : 'Hide';
   } }, 'Show');
   const go = h('button', { type: 'submit' }, isKey ? 'Unlock with your passkey' : 'Unlock');
-  const both = !isKey && !!config.backup && passkeyPossible();
+  const both = passkeysOf(config).length > 0 && passkeyPossible();
   const quick = both ? h('button', { type: 'button', class: 'quiet', onclick: (e) => unlock(e, true) }, 'Unlock with your passkey') : null;
   const note = h('p', { class: 'note', role: 'status' }, why);
   let running = false;
@@ -110,7 +111,7 @@ function unlockScreen(config, why) {
       const secret = withKey && !isKey ? (await openWithPasskey(config)).secret : await openConfig(config, typed, (p) => { note.textContent = `Making the key… ${Math.round(p * 100)}%`; });
       note.textContent = 'Asking GitHub…';
       s = {
-        gh: makeGitHub(secret), setupId: secret.setupId, expires: secret.expires, kind: config.passphraseKind, both: !!config.backup,
+        gh: makeGitHub(secret), setupId: secret.setupId, expires: secret.expires, kind: config.passphraseKind, both: passkeysOf(config).length > 0,
         readmeList: !!secret.readmeList, fileKey: secret.fileKey ? await importFileKey(unb64(secret.fileKey)) : null,
       };
       await checkPrivate(s);
@@ -136,7 +137,7 @@ function unlockScreen(config, why) {
     limits(false),
     h('p', { class: 'small' }, `Config last changed on ${when(config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`),
     h('div', { class: 'row small' },
-      isKey || !passkeyPossible() ? null : h('button', { type: 'button', class: 'link', onclick: () => addPasskeyScreen(config) }, config.backup ? 'Replace the passkey' : 'Add a passkey for quick unlock'),
+      isKey || !passkeyPossible() ? null : h('button', { type: 'button', class: 'link', onclick: () => addPasskeyScreen(config) }, both ? 'Add a passkey for another device' : 'Add a passkey for quick unlock'),
       both ? h('button', { type: 'button', class: 'link', onclick: () => newWordsScreen(config) }, 'Passphrase forgotten? Make new words with your passkey') : null,
       h('button', { type: 'button', class: 'link', onclick: () => setupScreen(config) }, 'Token expired or passphrase lost? Run setup again'))));
   if (!isKey) { box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
