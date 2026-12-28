@@ -1396,6 +1396,15 @@ await part('pictures', async () => {
   await toTokenStep(M); await shot(M, '20-phone-token');
   await toLockStep(M); await M.waitForTimeout(500); await shot(M, '21-phone-lock');
   await unlock(M, plainPass); await shot(M, '22-phone-drop');
+  await M.setViewportSize({ width: 320, height: 640 });
+  ok(await M.locator('#folder').evaluate((i) => {
+    const c = document.createElement('canvas').getContext('2d'); const st = getComputedStyle(i);
+    c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+    return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+  }), 'on a small phone the name box is not cut off');
+  ok(await M.locator('.bar button').evaluateAll((b) => new Set(b.map((x) => Math.round(x.getBoundingClientRect().top))).size === 2 && b.every((x) => x.offsetHeight < 45)), 'and the buttons at the top take two tidy lines');
+  await shot(M, '22-phone-small');
+  await M.setViewportSize({ width: 375, height: 740 });
   await dropIt(M, 'holiday photos and a very long name that has to wrap somewhere', [F('a-really-long-file-name-without-any-spaces-that-goes-on-and-on-and-on.jpeg', 'x'), F('b.txt', 'y')]);
   await view(M); await openDrop(M, 'holiday photos and a very long name that has to wrap somewhere'); await shot(M, '23-phone-view');
   await btn(M, 'Check my setup').click(); await sees(M, 'Site files match'); await shot(M, '24-phone-checks');

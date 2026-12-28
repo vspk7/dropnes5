@@ -96,11 +96,9 @@ div.warn { margin-bottom: 1rem; }
 
 /* the tag you fill in */
 .tag { padding: 0 1.5rem 1.25rem; overflow: hidden; }
-.tag-name { background: var(--tag); color: var(--on-tag); margin: 0 -1.5rem 1.25rem; padding: 1rem 1.5rem 1.1rem 4rem; position: relative; }
-.tag-name::before { content: ""; position: absolute; left: 1.4rem; top: 50%; width: 1.3rem; height: 1.3rem; margin-top: -.65rem; border-radius: 50%; background: var(--back); box-shadow: 0 0 0 .22rem rgb(42 33 7 / .28); }
-.tag-name input { background: transparent; border: 0; border-bottom: 2px solid var(--on-tag); border-radius: 0; padding: .2rem 0; font-size: 1.35rem; font-weight: 600; }
-.tag-name ::placeholder { color: var(--on-tag); opacity: .72; font-weight: 400; }
-.tag-name :focus-visible { outline-color: var(--on-tag); }
+.tag-name { margin: 0 -1.5rem 1.25rem; padding: 1.1rem 1.5rem 1.1rem 3.9rem; position: relative; border-bottom: 1px solid var(--faint); }
+.tag-name::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2.4rem; background: radial-gradient(circle at 50% 50%, var(--back) .36rem, var(--tag) .42rem); }
+.tag-name label { display: block; margin-bottom: .3rem; }
 .zone { border: 2px dashed var(--line); border-radius: .3rem; padding: 2rem 1rem 1.25rem; text-align: center; margin-bottom: 1rem; }
 .zone .row { justify-content: center; }
 .dragging .zone { border-style: solid; border-color: var(--act); background: var(--back); }
@@ -152,14 +150,33 @@ audio { width: 100%; }
 @media (max-width: 32rem) {
   .sheet { padding: 1.1rem; }
   .tag { padding: 0 1.1rem 1.1rem; }
-  .tag-name { margin: 0 -1.1rem 1.1rem; }
+  .tag-name { margin: 0 -1.1rem 1.1rem; padding: .9rem 1.1rem 1rem 3rem; }
+  .tag-name::before { width: 2rem; }
+  h1 { font-size: 1.4rem; }
+  h2 { font-size: 1.1rem; }
+  .words { font-size: 1.2rem; padding: .8rem 1rem; }
+  .lead { font-size: 1rem; }
+  /* the name and Lock on one line, the two other buttons share the next */
+  .bar .row { display: contents; }
+  .bar .wordmark { margin-right: auto; }
+  .bar button { order: 2; flex: 1 1 auto; padding: .4rem .3rem; font-size: .875rem; white-space: nowrap; }
+  .bar .row button:last-child { order: 1; flex: none; padding: .4rem 1.1rem; }
+  .bar::after { content: ""; order: 1; flex-basis: 100%; }
   .steps > li { padding-left: 0; }
   .steps > li > h2 { padding-left: 2.4rem; min-height: 1.7rem; }
-  .tabs button { flex: 1; padding: .5rem .25rem; }
+  .tabs button { flex: 1 1 auto; padding: .5rem .25rem; font-size: .95rem; }
+  .zone { padding: 1.1rem .75rem .4rem; }
+  .zone .row { gap: .5rem; }
+  .zone button { flex: 1 1 auto; padding: .4rem .5rem; }
   .finder { grid-template-columns: 1fr auto; }
   .finder label { grid-column: 1 / -1; }
   .drop { padding-left: 2.9rem; padding-right: .75rem; }
   .drop::before { width: 2rem; }
+}
+/* A finger cannot drag files in, so there only the buttons are left. */
+@media (pointer: coarse) {
+  .zone { border: 0; padding: 0; margin-bottom: .75rem; }
+  .zone > p { display: none; }
 }
 @media print {
   body { background: #fff; color: #000; }
