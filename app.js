@@ -4,7 +4,7 @@ import { makeGitHub } from './github.js';
 import { checkConfig, loadFrame, openConfig, openRecovery, openWithPasskey, passkeyPossible, passkeysOf, sealRecovery } from './lock.js';
 import { fetchConfig, fetchPasskeys } from './checks.js';
 import { mainScreen } from './main.js';
-import { addPasskeyScreen, forgotScreen } from './passkey.js';
+import { addPasskeyScreen, forgotScreen, way } from './passkey.js';
 import { begin, setOnLock, watch } from './session.js';
 import { setupScreen } from './setup.js';
 import { checkPrivate, dropFiles, importFileKey, newJob } from './store.js';
@@ -89,8 +89,6 @@ export async function makeSession(secret, config) {
 }
 export function enter(s) { begin(s); mainScreen(s); }
 
-const link = (label, onclick) => h('p', {}, h('button', { type: 'button', class: 'link', onclick }, label));
-
 function unlockScreen(config, why) {
   const isKey = config.passphraseKind === 'passkey';
   const box = h('input', { id: 'pass', type: 'password', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true });
@@ -126,7 +124,7 @@ function unlockScreen(config, why) {
     } catch (err) {
       s?.gh.stop();
       note.className = 'note bad';
-      note.textContent = err.name === 'NotAllowedError' ? 'The passkey was cancelled, or this device has none.' + (isKey ? '' : ' Use your passphrase. Then you can add a passkey here under "More".') : err.message;
+      note.textContent = err.name === 'NotAllowedError' ? 'The passkey was cancelled, or this device has none.' + (isKey ? '' : ' Use your passphrase. Then you can add a passkey here.') : err.message;
       go.disabled = false;
       if (quick) quick.disabled = false;
       running = false;
@@ -134,23 +132,26 @@ function unlockScreen(config, why) {
     }
   }
 
-  // Only what is needed every day. Everything else is behind "More".
+  // First the two ways in, then help, then what everyone should know. The rest is behind "More".
   show(wordmark(), h('section', { class: 'sheet unlock' },
     h('h1', {}, 'Unlock your nest'),
     quick, both ? h('p', { class: 'or' }, 'or') : null,
     h('form', { onsubmit: unlock, autocomplete: 'off' },
       isKey ? null : [h('label', { for: 'pass' }, 'Passphrase'), h('div', { class: 'row join' }, box, seen)],
       go), note,
-    link(isKey ? 'Lost your passkey?' : 'Forgot your passphrase?', () => forgotScreen(config)),
-    h('p', { class: 'small' }, 'The address must be ', h('strong', {}, location.host + location.pathname), '. A copy at another address could steal what you type.'),
+    h('div', { class: 'ways' },
+      way(isKey ? 'Lost your passkey?' : 'Forgot your passphrase?', isKey ? 'Recovery code or a new token.' : 'Passkey, recovery code or a new token.', () => forgotScreen(config)),
+      isKey || !passkeyPossible() ? null : way('Add a passkey on this device', 'Open with fingerprint, face or PIN.', () => addPasskeyScreen(config))),
+    h('h2', {}, 'Good to know'),
+    h('ul', { class: 'limits' },
+      h('li', {}, 'The address must be ', h('strong', {}, location.host + location.pathname), '. A copy at another address could steal what you type.'),
+      h('li', {}, 'It is not a backup. Keep your original until you have picked the file up.'),
+      h('li', {}, 'On a borrowed computer, use a private window. Downloaded files stay in its Downloads folder.')),
     h('details', {}, h('summary', {}, 'More'),
-      isKey || !passkeyPossible() ? null : link('Add a passkey on this device', () => addPasskeyScreen(config)),
-      link('Run setup again (new token)', () => setupScreen(config)),
       h('ul', { class: 'limits' },
-        h('li', {}, 'Do not use it on an employer\'s device or for an employer\'s files.'),
-        h('li', {}, 'It is not a backup. Keep your original until you have picked the file up.'),
         h('li', {}, 'Not for passwords or identity documents. GitHub can read the files unless file encryption was turned on at setup.'),
-        h('li', {}, 'On a borrowed computer, use a private window. Downloaded files stay in its Downloads folder.')),
+        h('li', {}, 'Do not use it on an employer\'s device or for an employer\'s files.')),
+      h('p', {}, h('button', { type: 'button', class: 'link', onclick: () => setupScreen(config) }, 'Run setup again (new token)')),
       h('p', { class: 'small' }, `Config last changed on ${when(config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`))));
   if (!isKey) { if (!both) box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
 }

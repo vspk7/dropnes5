@@ -1124,7 +1124,7 @@ await part('setup on a github.io address', async () => {
   const t = await G.locator('.checks').innerText();
   ok(!/: (failed|look at this)/.test(t), 'on an HTTPS address every check passes', t);
   await btn(G, 'Lock').click();
-  await btn(G, 'Forgot your passphrase?').waitFor();
+  await G.getByRole('button', { name: /^Forgot your passphrase/ }).waitFor();
   await G.locator('#pass').fill(PASS);
   await btn(G, 'Unlock').click();
   await more(G, 'Run setup again (new token)');
@@ -1256,7 +1256,7 @@ await part('passkey', async () => {
   await K.goto(URL0);
   await btn(K, 'Unlock with your passkey').click();
   await K.locator('.note.bad').waitFor({ timeout: 70000 });
-  ok(await btn(K, 'Lost your passkey?').isVisible(), 'without the passkey there is a way back to setup');
+  ok(await K.getByRole('button', { name: /^Lost your passkey/ }).isVisible(), 'without the passkey there is a way back to setup');
   await K.context().close();
 });
 
@@ -1271,7 +1271,7 @@ await part('words and a passkey together', async () => {
   const take = async (name = 'dropnest-config.json') => { const d = await download(K, () => btn(K, `Download ${name}`).click()); return d.bytes.toString(); };
   await K.goto(URL0);
   ok(await sees(K, 'Unlock your nest') && !(await btn(K, 'Unlock with your passkey').isVisible()), 'without a passkey there is no passkey button');
-  await more(K, 'Add a passkey on this device');
+  await K.getByRole('button', { name: /^Add a passkey on this device/ }).click();
   await K.locator('#oldwords').fill('not the right words');
   await btn(K, 'Show: Your passphrase').click();
   ok(await K.locator('#oldwords').getAttribute('type') === 'text' && await btn(K, 'Hide: Your passphrase').isVisible(), 'Show makes the typed passphrase readable');
@@ -1308,7 +1308,7 @@ await part('words and a passkey together', async () => {
   await cdp2.send('WebAuthn.enable');
   await cdp2.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
   await btn(other, 'Lock').click();
-  await more(other, 'Add a passkey on this device');
+  await other.getByRole('button', { name: /^Add a passkey on this device/ }).click();
   await other.locator('#oldwords').fill(plainPass);
   await btn(other, 'Continue').click();
   await btn(other, 'Make the passkey').click();
@@ -1326,7 +1326,7 @@ await part('words and a passkey together', async () => {
   await btn(K, 'Lock').click();
   { const x = JSON.parse(file1); x.setupId = 'ffffffffffffffff'; keyFiles = { 'dropnest-passkey-1.json': JSON.stringify(x), 'dropnest-passkey-2.json': 'broken' }; }
   await K.goto(URL0);
-  await btn(K, 'Forgot your passphrase?').waitFor();
+  await K.getByRole('button', { name: /^Forgot your passphrase/ }).waitFor();
   ok(!(await btn(K, 'Unlock with your passkey').isVisible()), 'passkey files of an older setup, or broken ones, are left out');
   keyFiles = {};
 
@@ -1342,8 +1342,9 @@ await part('words and a passkey together', async () => {
   await K.goto(URL0);
   await sees(K, 'Unlock your nest');
   await shot(K, '27-unlock');
-  ok(await K.locator('.sheet button:visible, .sheet input:visible').count() === 5, 'the unlock screen shows only what is needed every day');
-  await btn(K, 'Forgot your passphrase?').click();
+  await K.setViewportSize({ width: 375, height: 740 }); await shot(K, '27-unlock-phone'); await K.setViewportSize({ width: 1280, height: 800 });
+  ok(await K.locator('.sheet button:visible, .sheet input:visible').count() === 6, 'the unlock screen shows the ways in and the help, not every link');
+  await K.getByRole('button', { name: /^Forgot your passphrase/ }).click();
   await shot(K, '28-forgot');
   ok(await K.locator('.way').count() === 3, 'one page shows every way back in');
   await K.getByRole('button', { name: /^Start again/ }).click();

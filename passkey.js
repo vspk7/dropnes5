@@ -102,15 +102,17 @@ async function wordsStep(p, config, secret, used) {
     }));
 }
 
+// A button with a line that explains it.
+export const way = (label, text, onclick) => h('button', { type: 'button', class: 'way', onclick }, h('strong', {}, label), h('span', {}, text));
+
 // One page for everyone who cannot get in. The easiest way comes first.
 export function forgotScreen(config) {
   const isKey = config.passphraseKind === 'passkey';
   const p = screen(isKey ? 'Lost your passkey?' : 'Forgot your passphrase?', h('p', {}, 'Pick one way. Your files are not deleted.'));
-  const way = (label, text, go) => h('button', { type: 'button', class: 'way', onclick: () => go(config) }, h('strong', {}, label), h('span', {}, text));
   p.step(false,
-    passkeysOf(config).length && passkeyPossible() ? way('Use my passkey', 'On the phone or computer where you made it.', newWordsScreen) : null,
-    way('Use my recovery code', 'Log in to GitHub and copy it. Only if you turned it on before.', recoverScreen),
-    way('Start again with a new token', 'Works without the other two and takes a few minutes. Only if you encrypted your files, it needs the old passphrase or passkey.', setupScreen));
+    passkeysOf(config).length && passkeyPossible() ? way('Use my passkey', 'On the phone or computer where you made it.', () => newWordsScreen(config)) : null,
+    way('Use my recovery code', 'Log in to GitHub and copy it. Only if you turned it on before.', () => recoverScreen(config)),
+    way('Start again with a new token', 'Works without the other two and takes a few minutes. Only if you encrypted your files, it needs the old passphrase or passkey.', () => setupScreen(config)));
 }
 
 export function newWordsScreen(config) {

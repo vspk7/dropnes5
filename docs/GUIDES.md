@@ -16,7 +16,7 @@ the file key can be carried over.
 
 ## Add a passkey for quick unlock
 
-On the unlock screen open "More", choose "Add a passkey on this device", type your passphrase, make the passkey
+On the unlock screen choose "Add a passkey on this device", type your passphrase, make the passkey
 and test it. Then press "Open GitHub to save it": GitHub opens with a small new file already filled
 in, for example `dropnest-passkey-1.json`. Press "Commit changes". No new token is needed, and the
 passphrase keeps working. Do this only on your own device.
