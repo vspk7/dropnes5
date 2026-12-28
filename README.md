@@ -1,12 +1,12 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
-    <img src="docs/logo.webp" alt="dropnest" width="480">
+    <img src="docs/logo.webp" alt="DropYourFiles" width="560">
   </picture>
 </h1>
 
-<p align="center"><strong>Send files to yourself, through your own private GitHub repo.</strong><br>
-No server. No app to install. No account other than GitHub.</p>
+<p align="center"><strong>Your files. Your repo. No server.</strong><br>
+Leave a file on one device and pick it up on another, through your own private GitHub repo.</p>
 
 Open your own page on one computer and drop files. Open the same page on your phone or another
 computer, unlock it, and download them. The page runs in your browser and talks straight to GitHub.
@@ -15,6 +15,9 @@ computer, unlock it, and download them. The page runs in your browser and talks 
 
 **Status: new.** It passes its automated tests against a pretend GitHub. Only parts of it were tried on
 the real one (see [Tested on the real GitHub](#tested-on-the-real-github)), so treat it as a trial.
+
+This project was called **dropnest** until December 2026. Setups made before that keep working: see
+[The old name](#the-old-name).
 
 **Contents:** [Who should not use it](#who-should-not-use-it) ·
 [Set it up](#set-it-up) · [Every day](#every-day) · [What it does](#what-it-does) ·
@@ -36,17 +39,17 @@ The full list of limits is in [SECURITY.md](SECURITY.md). Please read it before 
 You need a GitHub account with two-step login turned on. You make two repos: a **public** one for the
 page, and a **private** one for the files.
 
-1. **Put the page on GitHub.** Make a new **public** repo, for example `dropnest`. In it choose
+1. **Put the page on GitHub.** Make a new **public** repo, for example `dropyourfiles`. In it choose
    "Add file", "Upload files", and drag in everything in this folder, sub-folders included.
    Choose "Commit directly to the main branch" and commit. Check that the empty file `.nojekyll`
    arrived too; without it the page cannot unlock. If you use Git instead: your commits show your
    e-mail address in public, unless you set GitHub's no-reply address first.
 2. **Turn on Pages.** In that repo: Settings, Pages. Source "Deploy from a branch", branch
    `main`, folder `/ (root)`, Save. (If you pushed with Git, the branch may be called `master`.) Tick
-   "Enforce HTTPS". After a minute or two the page is at `https://YOUR-NAME.github.io/dropnest/`.
+   "Enforce HTTPS". After a minute or two the page is at `https://YOUR-NAME.github.io/dropyourfiles/`.
 3. **Open the page.** It walks you through five steps:
    1. Make sure this site is yours.
-   2. Make a private repo for the files, for example `dropnest-files`.
+   2. Make a private repo for the files, for example `my-drops`.
    3. Make a token for that repo only, with "Contents: Read and write".
    4. Choose your lock: six random words, words of your own, or a passkey. Here you can also turn on
       file encryption. The recovery code is ticked already.
@@ -120,11 +123,11 @@ device without one, cancel the question and use your words.
 
 ## If someone else had access
 
-Everything that opens dropnest holds the token: your words, your passkeys and the recovery code. So one
+Everything that opens DropYourFiles holds the token: your words, your passkeys and the recovery code. So one
 step ends all of them at once:
 
 1. If you shared the files repo, remove that person on GitHub (Settings, Collaborators).
-2. In dropnest: "Check my setup", "Shut everyone else out", and make a new token.
+2. In DropYourFiles: "Check my setup", "Shut everyone else out", and make a new token.
 3. **Delete the old token on GitHub.** At that moment every old copy stops working.
 
 Removing the person alone is not enough: a copied recovery code works until its token is deleted. Files
@@ -153,17 +156,17 @@ GitHub advises [less than 1 GB per repo](https://docs.github.com/en/repositories
 and strongly less than 5 GB. **Deleting drops does not free space:** Git keeps the old copies.
 View your files shows the size at the bottom. To free the space, move to a fresh repo:
 
-1. In dropnest, download every file you still need, and check that you have it.
-2. On GitHub, rename `dropnest-files` to `dropnest-files-old` (Settings, General). Do not use
-   dropnest until step 4 is done.
-3. Make a new, empty, **private** repo named `dropnest-files`.
+1. In DropYourFiles, download every file you still need, and check that you have it.
+2. On GitHub, rename `my-drops` to `my-drops-old` (Settings, General). Do not use
+   DropYourFiles until step 4 is done.
+3. Make a new, empty, **private** repo named `my-drops`.
 4. Edit your token (Settings, Developer settings, Personal access tokens, Fine-grained tokens) and
-   pick only the new repo. Then unlock dropnest. The passphrase stays the same. Turn the recovery code
+   pick only the new repo. Then unlock DropYourFiles. The passphrase stays the same. Turn the recovery code
    on again, because it was in the old repo.
 5. Drop the files you want to keep again. When you are sure nothing is missing, delete
-   `dropnest-files-old`. Only this frees the space, and **it cannot be undone**.
+   `my-drops-old`. Only this frees the space, and **it cannot be undone**.
 
-If step 4 gives an error, run setup again. dropnest is for passing files on, not for storing them.
+If step 4 gives an error, run setup again. DropYourFiles is for passing files on, not for storing them.
 
 ## How it works
 
@@ -215,6 +218,13 @@ repo, conflicts between two devices. Also Firefox, Safari and a screen reader.
 Resuming an upload after the page was closed or locked, several nests on one site, cleaning
 removed files out of Git history, other languages.
 
+## The old name
+
+DropYourFiles was called dropnest. The old name is still in the files `dropnest-config.json` and
+`dropnest-passkey-1.json`, in the folder `.dropnest`, and in the recovery code. It stays there on purpose:
+it is part of how the lock works, and changing it would lock out everyone who set it up before. Do not
+rename these files.
+
 ## Outside files
 
 | What | Where from | Licence |
@@ -225,7 +235,7 @@ removed files out of Git history, other languages.
 
 ## Similar projects
 
-The idea is not new, and other projects have a similar design. dropnest was written on its own and
+The idea is not new, and other projects have a similar design. DropYourFiles was written on its own and
 uses none of their code. Some that also lock a token in public:
 [contexter_frontend](https://github.com/o-ludvik/contexter_frontend),
 [barasch/notes](https://github.com/barasch/notes),

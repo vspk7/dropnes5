@@ -44,7 +44,7 @@ export async function whyMissing(s) {
 export async function checkWrite(s, info) {
   if (!(await s.gh.head(info.default_branch || 'main'))) await startRepo(s);
   for (let i = 0; ; i++) {
-    try { await s.gh.putBlob(utf8('dropnest check\n')); break; } catch (e) {
+    try { await s.gh.putBlob(utf8('DropYourFiles check\n')); break; } catch (e) {
       if (e.kind !== 'conflict' || i >= 3) throw e; // a repo started a moment ago may still look empty
       await sleep(700);
     }

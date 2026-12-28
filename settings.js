@@ -1,4 +1,4 @@
-// Every number that shapes how dropnest behaves. Nothing here can be changed from the address bar.
+// Every number that shapes how DropYourFiles behaves. Nothing here can be changed from the address bar.
 const MiB = 1024 * 1024;
 
 export const S = {

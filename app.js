@@ -21,13 +21,13 @@ export function show(...content) {
   if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
   scrollTo(0, 0);
 }
-export const wordmark = () => h('p', { class: 'wordmark' }, 'dropnest');
+export const wordmark = () => h('p', { class: 'wordmark' }, 'DropYour', h('span', {}, 'Files'));
 
 const stopPage = (title, ...text) => show(wordmark(), h('section', { class: 'sheet' }, h('h1', {}, title), text.map((t) => h('p', {}, t))));
 
 async function guards() {
   if (window.top !== window.self) {
-    stopPage('dropnest does not run inside another page', 'Open it in its own tab, and check the address bar.');
+    stopPage('DropYourFiles does not run inside another page', 'Open it in its own tab, and check the address bar.');
     return false;
   }
   if (location.protocol !== 'https:' && !isLocal) {
@@ -38,16 +38,16 @@ async function guards() {
     return false;
   }
   if (!globalThis.crypto?.subtle) {
-    stopPage('This browser is not supported', 'It lacks the encryption functions dropnest needs. Use a current version of Chrome, Edge, Firefox or Safari.');
+    stopPage('This browser is not supported', 'It lacks the encryption functions DropYourFiles needs. Use a current version of Chrome, Edge, Firefox or Safari.');
     return false;
   }
-  // dropnest uses no service worker. One found here was left by something else.
+  // DropYourFiles uses no service worker. One found here was left by something else.
   try {
     const here = new URL('./', location.href).href;
     const found = (await navigator.serviceWorker?.getRegistrations() || []).filter((r) => here.startsWith(r.scope) || r.scope.startsWith(here));
     await Promise.all(found.map((r) => r.unregister()));
     if (navigator.serviceWorker?.controller) {
-      stopPage('A background script was found and removed', 'Another site on this address had left a script that could change this page. It is removed. Close this tab and open dropnest again.');
+      stopPage('A background script was found and removed', 'Another site on this address had left a script that could change this page. It is removed. Close this tab and open DropYourFiles again.');
       return false;
     }
   } catch { /* not available in some private windows */ }

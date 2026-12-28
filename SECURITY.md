@@ -1,6 +1,6 @@
 # What is protected, and what is not
 
-Nobody has audited dropnest. It was written with an AI assistant and tested by its own automated
+Nobody has audited DropYourFiles. It was written with an AI assistant and tested by its own automated
 tests. Read this page before you trust it with anything.
 
 ## How it is meant to protect you
@@ -39,8 +39,8 @@ tests. Read this page before you trust it with anything.
   Only a passkey stops this, and only if you do not type the passphrase there.
 - **The first visit over plain HTTP** on a bad network can be changed on the way. Turn on
   "Enforce HTTPS" and bookmark the `https://` address.
-- **Your other sites on the same `github.io` address** share the browser's walls with dropnest
-  and could interfere. A free GitHub organization gives dropnest an address of its own.
+- **Your other sites on the same `github.io` address** share the browser's walls with DropYourFiles
+  and could interfere. A free GitHub organization gives DropYourFiles an address of its own.
 - **Renaming or deleting your GitHub account** frees the address for a stranger. Revoke the token
   first.
 - **Keyloggers, browser extensions, company proxies** can see what you type and send. Do not use
@@ -49,10 +49,10 @@ tests. Read this page before you trust it with anything.
 - **A borrowed computer keeps traces:** downloaded files, and the address in the history. Use a
   private window and delete the downloads.
 - **A passkey beside the passphrase is a second way in.** Whoever can use the device or the account
-  that stores the passkey can open dropnest. It does not make a weak passphrase stronger.
+  that stores the passkey can open DropYourFiles. It does not make a weak passphrase stronger.
 - **The recovery code is worth as much as the token.** Setup saves it unless you untick it. It sits in the
   private files repo as readable text, so whoever can open that repo or your GitHub account can use
-  it, also later, from a copy or from the repo's history. dropnest does not offer it when other
+  it, also later, from a copy or from the repo's history. DropYourFiles does not offer it when other
   people can open the repo or when files are encrypted. If it may have been seen, delete the token.
 - **New words made with the passkey or the recovery code keep the old token.** The old locked file stays in the site
   repo's history, and the old words still open it. If someone may have seen them, run setup again
@@ -63,7 +63,7 @@ tests. Read this page before you trust it with anything.
   each download or removal. If you keep the README list, it sees the names too.
 - **GitHub can slow down, suspend, or take back** an account or address, and says Pages should
   not be used for sensitive transactions such as sending passwords. `git clone` of the files repo
-  is your way out, unless file encryption is on: then a clone is unreadable without dropnest and
+  is your way out, unless file encryption is on: then a clone is unreadable without DropYourFiles and
   your config file, so download through the page and keep a copy of `dropnest-config.json`.
 - **Deleting is not a wipe.** Git history keeps old files. For a true wipe delete the files repo.
 - **Turning on file encryption later** does not encrypt what is already in the repo.
@@ -76,8 +76,8 @@ tests. Read this page before you trust it with anything.
   of files, or replace the list with an unencrypted one. The page cannot tell.
 - **The history warning** catches a rewritten history when you next save or open the list. It does
   not catch a return to an earlier state.
-- **All dropnest sites can be found**, so one mistake in this code would affect everyone at once,
-  and the account that publishes dropnest is a target. If a serious fault is found, the README
+- **All DropYourFiles sites can be found**, so one mistake in this code would affect everyone at once,
+  and the account that publishes DropYourFiles is a target. If a serious fault is found, the README
   will say so, and everyone should run setup again.
 
 ## If something went wrong

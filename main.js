@@ -53,9 +53,9 @@ function fullRepo(s) {
     h('details', {}, h('summary', {}, 'How to free the space'),
       h('ol', { class: 'plain' },
         h('li', {}, 'Download here every file you still need, and check that you have it.'),
-        h('li', {}, 'In ', out(`${repo}/settings`, 'the settings of the files repo'), `, rename it to ${s.gh.repo}-old. Do not use dropnest until step 4 is done.`),
+        h('li', {}, 'In ', out(`${repo}/settings`, 'the settings of the files repo'), `, rename it to ${s.gh.repo}-old. Do not use DropYourFiles until step 4 is done.`),
         h('li', {}, out(`https://github.com/new?name=${encodeURIComponent(s.gh.repo)}&visibility=private`, 'Make a new, empty, private repo'), ` with the old name, ${s.gh.repo}.`),
-        h('li', {}, 'In ', out('https://github.com/settings/personal-access-tokens', 'your token\'s settings'), ', press Edit and pick only the new repo. Lock and unlock dropnest: your passphrase stays the same.'),
+        h('li', {}, 'In ', out('https://github.com/settings/personal-access-tokens', 'your token\'s settings'), ', press Edit and pick only the new repo. Lock and unlock DropYourFiles: your passphrase stays the same.'),
         h('li', {}, 'Drop the files you want to keep again. When you are sure nothing is missing, delete the old repo on GitHub. Only that frees the space, and it cannot be undone.'))));
 }
 
@@ -271,7 +271,7 @@ function dropPane(s) {
 
   function problem(all) {
     const big = all.filter((f) => f.blob.size > S.MAX_FILE);
-    if (big.length) return `${big.map((f) => `"${f.path}" is ${size(f.blob.size)}`).join(', ')}. The largest file dropnest accepts is ${size(S.MAX_FILE)}.`;
+    if (big.length) return `${big.map((f) => `"${f.path}" is ${size(f.blob.size)}`).join(', ')}. The largest file DropYourFiles accepts is ${size(S.MAX_FILE)}.`;
     const n = uploadsFor(all, !!s.fileKey);
     if (n > S.MAX_UPLOADS) return `This drop needs ${n} uploads, and one drop can have ${S.MAX_UPLOADS}, because GitHub limits saves per hour.`;
     return '';
@@ -531,7 +531,7 @@ function viewPane(s, setCount) {
 
   function drawTop() {
     fill(top, recovery ? h('p', { class: 'warn' }, recovery) : null, s.rewritten
-      ? h('p', { class: 'warn' }, 'The history of the files repo was rewritten since dropnest last saved. Files may have been changed or removed by someone else. If that was not you, revoke the token and look at the repo on GitHub.') : null);
+      ? h('p', { class: 'warn' }, 'The history of the files repo was rewritten since DropYourFiles last saved. Files may have been changed or removed by someone else. If that was not you, revoke the token and look at the repo on GitHub.') : null);
   }
 
   const weight = (d) => d.files.reduce((n, f) => n + f.size, 0);
@@ -774,7 +774,7 @@ function viewPane(s, setCount) {
     fill(area, h('div', { class: 'row' }, close), kind.show === 'image' ? h('img', { src: url, alt: `Preview of ${name}`, onerror: fail })
       // The browser's own PDF viewer draws it, walled off from this page.
       : kind.show === 'pdf' ? [h('iframe', { class: 'pdf', src: url, title: `Preview of ${name}` }),
-        h('p', { class: 'small' }, 'dropnest cannot see you scroll in a PDF, so it still locks after 5 minutes. To read longer, press "Stay unlocked" at the top.')]
+        h('p', { class: 'small' }, 'DropYourFiles cannot see you scroll in a PDF, so it still locks after 5 minutes. To read longer, press "Stay unlocked" at the top.')]
       : h(kind.show, { src: url, controls: true, onerror: fail, ontimeupdate: inUse }));
   }
 

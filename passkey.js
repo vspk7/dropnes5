@@ -2,7 +2,7 @@
 // the recovery code. Neither needs a new token. Both end with a new config file for the site.
 import { enter, makeSession, route, show, wordmark } from './app.js';
 import { siteRepo } from './checks.js';
-import { makePasskey, openConfig, openRecovery, openWithPasskey, passkeyKey, passkeyPossible, passkeysOf, sealConfig, sealForPasskey, tidy } from './lock.js';
+import { makePasskey, openConfig, openRecovery, openWithPasskey, passkeyKey, passkeyPossible, passkeysOf, sealConfig, sealForPasskey, tidy, usualRepo } from './lock.js';
 import { loadLists, pickWords } from './passphrase.js';
 import { S } from './settings.js';
 import { field, githubLink, input, placeConfig, placeFile, runButton, secretField, setupScreen } from './setup.js';
@@ -45,8 +45,8 @@ function screen(title, ...intro) {
 
 export function addPasskeyScreen(config) {
   const p = screen('Add a passkey',
-    h('p', {}, 'Then your fingerprint, face or device PIN opens dropnest here, and your passphrase keeps working everywhere. You can also use the passkey to make a new passphrase if you forget the old one.'),
-    h('p', {}, 'Do this only on your own device. The passkey is saved on it, or in the account that stores your passkeys, such as Google or iCloud. Whoever can use that can open dropnest.'),
+    h('p', {}, 'Then your fingerprint, face or device PIN opens DropYourFiles here, and your passphrase keeps working everywhere. You can also use the passkey to make a new passphrase if you forget the old one.'),
+    h('p', {}, 'Do this only on your own device. The passkey is saved on it, or in the account that stores your passkeys, such as Google or iCloud. Whoever can use that can open DropYourFiles.'),
     passkeysOf(config).length ? h('p', {}, 'The passkeys you already have keep working. Add one here only if this device has none.') : null);
   if (!config.free) {
     p.step(false, h('p', { class: 'warn' }, `Your site already holds ${S.MAX_PASSKEYS} passkey files. In your site repo on GitHub, delete the last one, dropnest-passkey-${S.MAX_PASSKEYS}.json, and try again. The device it belongs to then needs the passphrase.`));
@@ -150,7 +150,7 @@ export function recoverScreen(config) {
     h('p', {}, 'This works on any device where you can log in to GitHub, if you have a recovery code. Setup saves one unless you turned it off. If you have none, go back and run setup again with a new token. Your files stay.'));
   const site = siteRepo();
   const owner = input('rowner', { value: site?.owner || '', oninput: () => link() });
-  const repo = input('rrepo', { value: 'dropnest-files', oninput: () => link() });
+  const repo = input('rrepo', { value: usualRepo(config), oninput: () => link() });
   const where = h('div');
   const code = h('textarea', { id: 'code', rows: 4, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
   function link() {

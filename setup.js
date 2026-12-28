@@ -3,7 +3,7 @@ import { route, show, wordmark } from './app.js';
 import { S } from './settings.js';
 import { checkReach, checkRepo, checkWrite, daysLeft, people, siteRepo, whyMissing } from './checks.js';
 import { makeGitHub } from './github.js';
-import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, sealRecovery, tidy } from './lock.js';
+import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, sealRecovery, tidy, usualRepo } from './lock.js';
 import { loadLists, pickWords, weaknesses } from './passphrase.js';
 import { importFileKey, listDrops, loadState, setRecovery } from './store.js';
 import { b64, day, count, fill, h, rand, saveToDisk, unb64 } from './util.js';
@@ -146,31 +146,31 @@ export function setupScreen(oldConfig) {
   // ---- 1 ----
   step('Make sure this site is yours', (el) => {
     fill(el,
-      h('p', {}, 'This page must come from your own copy of dropnest. You are at ', h('strong', {}, location.host + location.pathname), '. If that is someone else\'s address, stop here.'),
+      h('p', {}, 'This page must come from your own copy of DropYourFiles. You are at ', h('strong', {}, location.host + location.pathname), '. If that is someone else\'s address, stop here.'),
       site ? h('p', {}, 'Open ', out(`https://github.com/${site.owner}/${site.repo}/settings/pages`, 'the site\'s Pages settings'), ' and check that "Enforce HTTPS" is ticked.')
         : h('p', {}, 'Once the site is on GitHub Pages, tick "Enforce HTTPS" in its Pages settings.'),
       h('ul', { class: 'limits' },
         h('li', {}, 'Turn on two-step login for your GitHub account. Whoever can change the site\'s code can read what you type here.'),
-        h('li', {}, `If you have other sites on ${site ? location.hostname : 'the same github.io address'}, they share this address with dropnest and could interfere with it. A free GitHub organization gives dropnest an address of its own.`),
+        h('li', {}, `If you have other sites on ${site ? location.hostname : 'the same github.io address'}, they share this address with DropYourFiles and could interfere with it. A free GitHub organization gives DropYourFiles an address of its own.`),
         h('li', {}, 'If you ever rename or delete your GitHub account, revoke the token first. A stranger could take over the old address.')),
       action('This is my site', async () => open(1, location.host + location.pathname)));
   });
 
   // ---- 2 ----
   const owner = input('owner', { value: site?.owner || '' });
-  const repo = input('repo', { value: 'dropnest-files' });
+  const repo = input('repo', { value: usualRepo(oldConfig) });
   step('Make a private repo for the files', (el) => {
     fill(el,
-      h('p', {}, out('https://github.com/new?name=dropnest-files&visibility=private', 'Open GitHub\'s "new repository" page'), '. Pick ', h('strong', {}, 'Private'), ' and press "Create repository". Leave the rest as it is.'),
+      h('p', {}, out('https://github.com/new?name=my-drops&visibility=private', 'Open GitHub\'s "new repository" page'), '. Pick ', h('strong', {}, 'Private'), ' and press "Create repository". Leave the rest as it is.'),
       field('Owner (your GitHub user name)', owner),
-      field('Name of the files repo', repo, 'dropnest keeps a README.md with a list of your drops in this repo. Use a new repo, not one with a README you care about.'),
+      field('Name of the files repo', repo, 'DropYourFiles keeps a README.md with a list of your drops in this repo. Use a new repo, not one with a README you care about.'),
       action('Next', async () => {
         owner.value = owner.value.trim().replace(/^@/, '');
         repo.value = repo.value.trim();
         const full = /github\.com\/([^/]+)\/([^/?#]+)/.exec(repo.value);
         if (full) { owner.value = full[1]; repo.value = full[2].replace(/\.git$/, ''); }
         if (!/^[a-z0-9-]+$/i.test(owner.value)) throw new Error('Type your GitHub user name. It has only letters, digits and dashes.');
-        if (!/^[\w.-]+$/.test(repo.value)) throw new Error('Type the name of the files repo, for example dropnest-files.');
+        if (!/^[\w.-]+$/.test(repo.value)) throw new Error('Type the name of the files repo, for example my-drops.');
         if (site && owner.value.toLowerCase() === site.owner.toLowerCase() && repo.value.toLowerCase() === site.repo.toLowerCase()) {
           throw new Error('This is the public site repo. The files need a second, private repo.');
         }
@@ -185,7 +185,7 @@ export function setupScreen(oldConfig) {
   const token = input('token', { type: 'password' });
   const until = input('until', { type: 'date' });
   function buildLink() {
-    link.href = `https://github.com/settings/personal-access-tokens/new?name=dropnest&description=dropnest+file+drop&target_name=${encodeURIComponent(owner.value)}&expires_in=${life.value}&contents=write`;
+    link.href = `https://github.com/settings/personal-access-tokens/new?name=DropYourFiles&description=DropYourFiles+file+drop&target_name=${encodeURIComponent(owner.value)}&expires_in=${life.value}&contents=write`;
     until.value = day(new Date(Date.now() + Number(life.value) * 86400000));
   }
   let warned = null; // the token whose wide reach was already pointed out
@@ -268,7 +268,7 @@ export function setupScreen(oldConfig) {
           h('p', { class: 'warn' }, 'The locked token is public. Anyone can try guesses against it with no limit, and your passphrase is the only protection. The checks cannot know what is personal to you: avoid names, places and quotes that people connect with you.'),
           field('Your passphrase', own), verdict, field('Type it again', again),
           h('label', { class: 'tick' }, showBox, 'Show what I type'));
-      } else fill(area, h('p', {}, 'When you press the button below, your browser asks you to make a passkey named "dropnest". It works only on ', h('strong', {}, location.host), '.'));
+      } else fill(area, h('p', {}, 'When you press the button below, your browser asks you to make a passkey named "DropYourFiles". It works only on ', h('strong', {}, location.host), '.'));
     }
 
     const encBox = h('input', { type: 'checkbox', id: 'enc', onchange: drawEnc });
@@ -402,7 +402,7 @@ export function setupScreen(oldConfig) {
 
 // Printed with the browser's own print function. It holds neither the passphrase nor the token.
 const sheet = (done, site) => h('section', { class: 'print-only' },
-  h('h1', {}, 'dropnest recovery sheet'),
+  h('h1', {}, 'DropYourFiles recovery sheet'),
   h('p', {}, `Site: ${location.origin}${location.pathname}`),
   h('p', {}, `Files repo: https://github.com/${done.owner}/${done.repo}`),
   h('p', {}, `Set up on ${day(new Date())}. The token ends on ${done.expires || '____________'}.`),
@@ -411,7 +411,7 @@ const sheet = (done, site) => h('section', { class: 'print-only' },
   h('h2', {}, 'If this sheet or the passphrase may have been seen'),
   h('ol', {},
     h('li', {}, 'Sign in to GitHub and open Settings, Developer settings, Personal access tokens, Fine-grained tokens.'),
-    h('li', {}, 'Open "dropnest" and press Delete. The locked file is useless from that moment.'),
+    h('li', {}, 'Open "DropYourFiles" and press Delete. The locked file is useless from that moment.'),
     h('li', {}, `Open ${location.origin}${location.pathname}, choose "Run setup again", and make a new token and passphrase.`)),
   h('p', {}, done.encrypted ? 'File encryption is on. Without the passphrase or passkey the files are lost.' : 'If the passphrase is lost, use the recovery code in your files repo, or run setup again. The files are not affected.'),
-  done.encrypted ? null : h('p', {}, `To save everything without dropnest: git clone https://github.com/${done.owner}/${done.repo}`));
+  done.encrypted ? null : h('p', {}, `To save everything without DropYourFiles: git clone https://github.com/${done.owner}/${done.repo}`));

@@ -102,8 +102,8 @@ export async function makePasskey() {
   const salt = rand(32);
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: rand(32),
-    rp: { name: 'dropnest' },
-    user: { id: rand(16), name: 'dropnest', displayName: 'dropnest' },
+    rp: { name: 'DropYourFiles' },
+    user: { id: rand(16), name: 'DropYourFiles', displayName: 'DropYourFiles' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
     extensions: { prf: { eval: { first: salt } } },
@@ -114,7 +114,7 @@ export async function makePasskey() {
   const passkey = { credId: b64(credId), salt: b64(salt) };
   const secret = got ? new Uint8Array(got) : (await askPasskey([passkey]))?.secret;
   if (!secret) {
-    fail('This device cannot use a passkey for locking. A passkey named "dropnest" was made; you can delete it in your passkey settings. Choose a passphrase instead.');
+    fail('This device cannot use a passkey for locking. A passkey named "DropYourFiles" was made; you can delete it in your passkey settings. Choose a passphrase instead.');
   }
   return { passkey, secret };
 }
@@ -196,7 +196,7 @@ export const passkeysOf = (c) => (c.passphraseKind === 'passkey' ? [] : [c.backu
 // Gives the secret, and the key, so that new words can keep the same passkey.
 export async function openWithPasskey(c) {
   const answer = await askPasskey(passkeysOf(c));
-  if (!answer) fail('The passkey answered, but without the secret dropnest needs.');
+  if (!answer) fail('The passkey answered, but without the secret DropYourFiles needs.');
   const raw = await passkeyKey(answer.secret);
   const key = answer.key;
   return { secret: await openUp(key.cipher, c.setupId, raw, boundBackup(c, key), PASSKEY_WRONG), raw, key };
@@ -224,6 +224,11 @@ export async function openRecovery(text) {
   return openUp({ iv: b64(all.subarray(32, 44)), data: b64(all.subarray(44)) }, null, all.subarray(0, 32), RECOVERY, wrong);
 }
 
+// The project was called dropnest until 29 December 2026. That name lives on in the labels above, in
+// the file names dropnest-*.json and in the folder .dropnest: changing it there would lock everyone
+// out who set it up before. Only the usual name of the files repo differs between old and new.
+export const usualRepo = (c) => (c && c.created < '2026-12-30' ? 'dropnest-files' : 'my-drops');
+
 export function checkConfig(c) {
   if (!c || c.v !== 1 || typeof c.setupId !== 'string' || typeof c.created !== 'string'
     || c.cipher?.alg !== 'AES-256-GCM' || typeof c.cipher.iv !== 'string' || typeof c.cipher.data !== 'string') fail(BAD_FILE);
@@ -243,7 +248,7 @@ export async function openConfig(c, passphrase, onProgress) {
   let raw;
   if (isKey) {
     const answer = await askPasskey([c.passkey]);
-    if (!answer) fail('The passkey answered, but without the secret dropnest needs.');
+    if (!answer) fail('The passkey answered, but without the secret DropYourFiles needs.');
     raw = await passkeyKey(answer.secret);
   } else {
     raw = await argon(utf8(tidy(passphrase, c.passphraseKind)), c.kdf, onProgress);

@@ -1,4 +1,4 @@
-// Packs files into a plain .zip and reads back the ones dropnest packed. No library.
+// Packs files into a plain .zip and reads back the ones DropYourFiles packed. No library.
 import { S } from './settings.js';
 import { utf8 } from './util.js';
 import { cleanPath, Taken } from './names.js';

@@ -195,7 +195,7 @@ await part('setup and token checks', async () => {
   ok(fake.head === null, 'nothing was saved so far');
   await tryToken(who.token);
   await A.locator('.words').waitFor();
-  ok(paths().join() === 'README.md' && messages().join() === 'dropnest: start', 'an empty repo is started with a README');
+  ok(paths().join() === 'README.md' && messages().join() === 'DropYourFiles: start', 'an empty repo is started with a README');
   ok(await A.getByRole('radio', { name: /Generate a passphrase/ }).isChecked(), '"Generate" is selected at first');
   await A.waitForFunction(() => document.querySelector('.words').textContent.split(' ').length === 6);
   const first = await A.locator('.words').textContent();
@@ -325,7 +325,7 @@ await part('names and doubles', async () => {
   await dropIt(A, '__proto__', [F('p.txt', 'p')]);
   ok(Object.prototype.hasOwnProperty.call(index().drops, '__proto__'), 'a drop named __proto__ is only a name');
   await dropIt(A, 'README.md', [F('r.txt', 'r')]);
-  ok(paths().includes('README.md-drop/r.txt') && readme().startsWith('# dropnest files'), 'a drop named README.md does not touch the list');
+  ok(paths().includes('README.md-drop/r.txt') && readme().startsWith('# My drops'), 'a drop named README.md does not touch the list');
   await dropIt(A, '![x](http://e.vil) `tick', [F('n.txt', 'n')]);
   ok(/- `` ?!\[x\]\(http-/.test(readme()), 'a name cannot become a link in the README', readme().split('\n').find((l) => l.includes('vil')));
   await A.getByLabel('Name this drop').fill('TAX papers');
@@ -786,7 +786,7 @@ await part('large files in parts', async () => {
   ok(!paths().some((p) => p.includes('.dnpart')) && !index().split['big/movie.bin'], 'deleting it removes every part');
   await A.getByRole('tab', { name: 'Drop your files' }).click();
   await pickFiles(A, [F('huge.txt', Buffer.alloc(300001, 'abc '))]);
-  ok(await sees(A, 'The largest file dropnest accepts'), 'a file over the limit is refused with both sizes');
+  ok(await sees(A, 'The largest file DropYourFiles accepts'), 'a file over the limit is refused with both sizes');
   await btn(A, 'Compress into one .zip').click();
   await sees(A, 'Press Drop to send it');
   await A.getByLabel('Name this drop').fill('squeezed');
@@ -1664,7 +1664,8 @@ await part('cancelling and sorting', async () => {
   const all = await names();
   ok(all[0] === 'alpha' && all[1] === 'Beta' && all.at(-1) === 'oops', 'drops can be sorted by name, capital letters or not', all.join());
   await C.setViewportSize({ width: 320, height: 640 });
-  ok(await C.evaluate(() => document.documentElement.scrollWidth <= 320), 'the sort menu fits a small phone');
+  await C.getByLabel('Sort by').selectOption('Newest first');
+  ok(await C.evaluate(() => [...document.querySelectorAll('button, input, select')].every((e) => e.getBoundingClientRect().right <= 305)), 'the sort menu fits a small phone, and pushes nothing off the edge');
   ok(await btn(C, 'Refresh').evaluate((b) => b.offsetHeight < 45), 'and no button breaks in two');
   await shot(C, '35-sort-phone');
   await C.context().close();
@@ -1759,6 +1760,54 @@ await part('editing a text', async () => {
   ok(await sees(V, 'Unlock your nest') && await V.locator('#edit').count() === 0, 'but not for longer than 5');
   await V.context().close();
   await T.context().close();
+});
+
+await part('a setup from before the new name', async () => {
+  // dev/old-setup.json was made by the code from when the project was called dropnest.
+  const old = JSON.parse(readFileSync(join(ROOT, 'dev/old-setup.json'), 'utf8'));
+  for (const kind of ['plain', 'encrypted']) {
+    const was = old[kind];
+    fake.reset();
+    const files = new Map();
+    for (const [path, body] of was.files) files.set(path, await fake.addBlob(new Uint8Array(Buffer.from(body, 'base64'))));
+    fake.head = await fake.addCommit(files, 'before', null);
+    config = JSON.stringify(was.config);
+    keyFiles = { 'dropnest-passkey-1.json': JSON.stringify(was.passkey) };
+    const O = await computer();
+    lastPage = O;
+    await unlock(O, old.passphrase);
+    ok(true, `${kind}: the old words still open it`);
+    await view(O);
+    await openDrop(O, 'old drop');
+    const d = await download(O, () => btn(O, 'Download note.txt').click());
+    ok(d.bytes.toString() === 'kept from before', `${kind}: the old files open`);
+    await dropIt(O, 'new drop', [F('n.txt', 'new')]);
+    await view(O);
+    await O.locator('.drop h2', { hasText: 'new drop' }).waitFor();
+    ok(await O.locator('.drop h2', { hasText: 'old drop' }).isVisible(), `${kind}: new drops go next to the old ones`);
+    await btn(O, 'Check my setup').click();
+    ok(await sees(O, 'Config file belongs to this setup: passed'), `${kind}: the setup check is content`);
+    await btn(O, 'Lock').click();
+    // The passkey of the old setup, played by a stand-in that gives the secret it was made with.
+    await O.evaluate((id) => {
+      const bytes = Uint8Array.from(atob(id), (c) => c.charCodeAt(0));
+      navigator.credentials.get = async () => ({ rawId: bytes.buffer, getClientExtensionResults: () => ({ prf: { results: { first: new Uint8Array(32).fill(7).buffer } } }) });
+    }, was.passkey.credId);
+    await btn(O, 'Unlock with your passkey').click();
+    await O.getByRole('tab', { name: 'Drop your files' }).waitFor();
+    ok(true, `${kind}: the old passkey still opens it`);
+    await btn(O, 'Lock').click();
+    if (was.recovery) {
+      await forgot(O, /^Use my recovery code/);
+      ok(await O.getByLabel('Name of your private files repo').inputValue() === 'dropnest-files', 'the old name of the files repo is suggested');
+      await O.getByLabel('Recovery code').fill(was.recovery);
+      await btn(O, 'Open with this code').click();
+      ok(await sees(O, 'The code works'), 'the old recovery code still opens it');
+    }
+    await O.context().close();
+  }
+  keyFiles = {};
+  config = KEEP;
 });
 
 await part('the page for testing the real GitHub', async () => {

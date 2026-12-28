@@ -176,7 +176,7 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     // Can this token write to another repo? Sends a tiny piece that no commit names.
     async canWrite(o, r) {
       try {
-        await call('POST', `/repos/${enc(o)}/${enc(r)}/git/blobs`, { body: { content: 'dropnest check', encoding: 'utf-8' } });
+        await call('POST', `/repos/${enc(o)}/${enc(r)}/git/blobs`, { body: { content: 'DropYourFiles check', encoding: 'utf-8' } });
         return true;
       } catch (e) {
         if (e.status === 403 && e.kind === 'denied') return false;

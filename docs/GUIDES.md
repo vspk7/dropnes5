@@ -21,7 +21,7 @@ and test it. Then press "Open GitHub to save it": GitHub opens with a small new 
 in, for example `dropnest-passkey-1.json`. Press "Commit changes". No new token is needed, and the
 passphrase keeps working. Do this only on your own device.
 
-On a phone the GitHub app may open instead of the filled-in page. Go back to dropnest, open "Did the
+On a phone the GitHub app may open instead of the filled-in page. Go back to DropYourFiles, open "Did the
 GitHub app open instead?", press "Copy the link", and paste it into the address bar of a new tab.
 
 Each device can have its own passkey: do the same there. To take one away, delete its file in the
@@ -69,12 +69,12 @@ The steps are in the [README](../README.md#when-the-files-repo-gets-full).
 
 ## A true wipe
 
-"Delete" in dropnest leaves a copy in Git history. To remove everything: delete the whole files
+"Delete" in DropYourFiles leaves a copy in Git history. To remove everything: delete the whole files
 repo on GitHub (Settings, General, Danger Zone), make a new private one, and run setup again.
 
 ## A stronger setup
 
-All your `github.io` sites share one web address with dropnest. To give it its own: create a free
+All your `github.io` sites share one web address with DropYourFiles. To give it its own: create a free
 GitHub organization, and make both repos there. Do not open a second personal account; GitHub's
 terms allow one free account per person. Use GitHub's no-reply e-mail address for commits
 (Settings, Emails, "Keep my email addresses private") and a repo name that says nothing about you.
@@ -93,9 +93,9 @@ Your copy never updates by itself. To update: download the new release, compare 
 `SHA256SUMS`, and upload the files over the old ones. Keep your `dropnest-config.json`. Then press
 "Check my setup".
 
-## Getting everything out without dropnest
+## Getting everything out without DropYourFiles
 
-`git clone https://github.com/YOUR-NAME/dropnest-files`. Files over 25 MiB are stored in parts:
+`git clone https://github.com/YOUR-NAME/my-drops`. Files over 25 MiB are stored in parts:
 join `name.dnpart/001`, `002` and so on, in order.
 
 With file encryption on, a clone holds only scrambled pieces. Download the files through the page

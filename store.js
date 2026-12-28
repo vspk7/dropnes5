@@ -30,7 +30,7 @@ const pieceLabel = (fid, i, n) => `dropnest-file|1|${fid}|${i}|${n}`;
 // ---- the index: what Git itself does not record ----
 // drops: folder -> { created, keep, once, got }     got: path -> content id of each file that was downloaded
 // split: path   -> { size, parts, enc?, fid? }
-// zips:  path   -> [{ n: name, s: size }]   the files inside an archive dropnest packed
+// zips:  path   -> [{ n: name, s: size }]   the files inside an archive DropYourFiles packed
 
 // Tables without inherited names, so a drop called "__proto__" is only a name.
 const table = (from) => Object.assign(Object.create(null), from);
@@ -40,7 +40,7 @@ const isTable = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const strings = (x) => Array.isArray(x) && x.every((s) => typeof s === 'string');
 
 function readShape(j) {
-  const bad = () => { throw new Error('The list dropnest keeps in the files repo (.dropnest/index.json) is damaged. Nothing was changed. On GitHub, open that file\'s history and restore an earlier version.'); };
+  const bad = () => { throw new Error('The list DropYourFiles keeps in the files repo (.dropnest/index.json) is damaged. Nothing was changed. On GitHub, open that file\'s history and restore an earlier version.'); };
   if (!isTable(j) || j.v !== 1 || !isTable(j.drops) || !isTable(j.split)) bad();
   if (j.zips !== undefined && !isTable(j.zips)) bad();
   // JSON.parse makes "__proto__" an ordinary own name; these copies keep it that way.
@@ -85,7 +85,7 @@ async function readIndex(s, sha) {
 export async function checkPrivate(s) {
   const info = await s.gh.info();
   if (info.private !== true) {
-    throw new GhError('The files repo is public. dropnest stopped. Make it private on GitHub (Settings, General, Danger Zone), then try again.', 0, 'public');
+    throw new GhError('The files repo is public. DropYourFiles stopped. Make it private on GitHub (Settings, General, Danger Zone), then try again.', 0, 'public');
   }
   s.repoKB = info.size || 0;
   return info;
@@ -105,7 +105,7 @@ export async function loadState(s) {
   st.tree = (await s.gh.commit(head)).tree.sha;
   const list = await s.gh.tree(st.tree);
   if (list.truncated) {
-    throw new Error('The files repo is too large for GitHub to list in one answer. dropnest stopped so that nothing gets lost. Remove old drops on GitHub, or start a new files repo.');
+    throw new Error('The files repo is too large for GitHub to list in one answer. DropYourFiles stopped so that nothing gets lost. Remove old drops on GitHub, or start a new files repo.');
   }
   for (const e of list.tree) if (e.type === 'blob') st.files.set(e.path, { sha: e.sha, size: e.size || 0 });
   if (st.files.has(INDEX)) st.index = await readIndex(s, st.files.get(INDEX).sha);
@@ -182,12 +182,12 @@ export function asCode(name) {
 }
 
 export function readmeText(st, s) {
-  const top = '# dropnest files\n\nThis list is written by dropnest at every change. Do not edit it by hand.\n\n'
-    + (st.files.has(RECOVERY) ? `Passphrase forgotten? [Open your recovery code](${RECOVERY}), copy it, and paste it on the dropnest page.\n\n` : '');
+  const top = '# My drops\n\nThis list is written by DropYourFiles at every change. Do not edit it by hand.\n\n'
+    + (st.files.has(RECOVERY) ? `Passphrase forgotten? [Open your recovery code](${RECOVERY}), copy it, and paste it on the DropYourFiles page.\n\n` : '');
   const drops = listDrops(st);
   if (s.fileKey && !s.readmeList) {
     const plain = drops.flatMap((d) => d.files).filter((f) => !f.enc).length;
-    return top + 'What was dropped since file encryption was turned on is encrypted, names included. Open dropnest to see it.\n'
+    return top + 'What was dropped since file encryption was turned on is encrypted, names included. Open DropYourFiles to see it.\n'
       + (plain ? `\n${count(plain, 'file')} in this repo ${plain === 1 ? 'is' : 'are'} not encrypted.\n` : '');
   }
   if (!drops.length) return top + 'No drops yet.\n';
@@ -213,18 +213,18 @@ export function readmeText(st, s) {
     if (d.files.length > S.README_FILES) out.push(`  - and ${d.files.length - S.README_FILES} more`);
     shown += d.files.length;
   }
-  if (hidden) out.push(`\n${count(hidden, 'older drop')} not shown here. Open dropnest to see them.`);
+  if (hidden) out.push(`\n${count(hidden, 'older drop')} not shown here. Open DropYourFiles to see them.`);
   return top + out.join('\n') + '\n';
 }
 
 // ---- saving ----
 
-const START_TEXT = '# dropnest files\n\nNo drops yet.\n';
+const START_TEXT = '# My drops\n\nNo drops yet.\n';
 
 // An empty repo has no branch to build on, so the first save is one small file.
 export async function startRepo(s) {
   try {
-    await s.gh.putFile(README, START_TEXT, 'dropnest: start');
+    await s.gh.putFile(README, START_TEXT, 'DropYourFiles: start');
   } catch (e) {
     // Another device may have started it a moment ago.
     if (e.status !== 409 && e.status !== 422) throw e;
@@ -467,7 +467,7 @@ export const removeExpired = (s, drops) => save(s, 'expired', count(drops.length
 // The recovery code. Its text comes from lock.js; null takes the file away (Git's history keeps it).
 export async function setRecovery(s, code) {
   if (code === null) { await save(s, 'recovery code', 'off', (st) => (st.files.has(RECOVERY) ? { del: [RECOVERY] } : null)); return; }
-  const bytes = utf8(`This code opens your dropnest without the passphrase. Keep it to yourself.\n\n${code}\n`);
+  const bytes = utf8(`This code opens your DropYourFiles without the passphrase. Keep it to yourself.\n\n${code}\n`);
   await loadState(s); // checks that the repo is still private
   const sha = await s.gh.putBlob(bytes);
   await save(s, 'recovery code', 'on', () => ({ add: [{ path: RECOVERY, sha, size: bytes.length }] }));
