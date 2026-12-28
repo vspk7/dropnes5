@@ -4,7 +4,7 @@ import { makeGitHub } from './github.js';
 import { checkConfig, loadFrame, openConfig, openRecovery, openWithPasskey, passkeyPossible, passkeysOf, sealRecovery } from './lock.js';
 import { fetchConfig, fetchPasskeys } from './checks.js';
 import { mainScreen } from './main.js';
-import { addPasskeyScreen, newWordsScreen, recoverScreen } from './passkey.js';
+import { addPasskeyScreen, forgotScreen } from './passkey.js';
 import { begin, setOnLock, watch } from './session.js';
 import { setupScreen } from './setup.js';
 import { checkPrivate, dropFiles, importFileKey, newJob } from './store.js';
@@ -89,12 +89,7 @@ export async function makeSession(secret, config) {
 }
 export function enter(s) { begin(s); mainScreen(s); }
 
-const limits = (enc) => h('ul', { class: 'limits' },
-  h('li', {}, 'Check the address bar: ', h('strong', {}, location.host + location.pathname), '. A copy of this page at another address could steal what you type.'),
-  h('li', {}, 'Do not use it on an employer\'s device or for an employer\'s files.'),
-  h('li', {}, 'It is not a backup. Keep your original until you have picked the file up.'),
-  enc ? null : h('li', {}, 'Not for passwords or identity documents. GitHub can read the files unless file encryption was turned on at setup.'),
-  h('li', {}, 'On a borrowed computer, use a private window. Downloaded files stay in its Downloads folder.'));
+const link = (label, onclick) => h('p', {}, h('button', { type: 'button', class: 'link', onclick }, label));
 
 function unlockScreen(config, why) {
   const isKey = config.passphraseKind === 'passkey';
@@ -103,9 +98,9 @@ function unlockScreen(config, why) {
     box.type = box.type === 'password' ? 'text' : 'password';
     seen.textContent = box.type === 'password' ? 'Show' : 'Hide';
   } }, 'Show');
-  const go = h('button', { type: 'submit' }, isKey ? 'Unlock with your passkey' : 'Unlock');
   const both = passkeysOf(config).length > 0 && passkeyPossible();
-  const quick = both ? h('button', { type: 'button', class: 'quiet', onclick: (e) => unlock(e, true) }, 'Unlock with your passkey') : null;
+  const go = h('button', { type: 'submit', class: both ? 'quiet' : '' }, isKey ? 'Unlock with your passkey' : 'Unlock');
+  const quick = both ? h('button', { type: 'button', onclick: (e) => unlock(e, true) }, 'Unlock with your passkey') : null;
   const note = h('p', { class: 'note', role: 'status' }, why);
   let running = false;
 
@@ -131,7 +126,7 @@ function unlockScreen(config, why) {
     } catch (err) {
       s?.gh.stop();
       note.className = 'note bad';
-      note.textContent = err.name === 'NotAllowedError' ? 'The passkey was cancelled or did not answer.' : err.message;
+      note.textContent = err.name === 'NotAllowedError' ? 'The passkey was cancelled, or this device has none.' + (isKey ? '' : ' Use your passphrase. Then you can add a passkey here under "More".') : err.message;
       go.disabled = false;
       if (quick) quick.disabled = false;
       running = false;
@@ -139,20 +134,25 @@ function unlockScreen(config, why) {
     }
   }
 
-  show(wordmark(), h('section', { class: 'sheet' },
+  // Only what is needed every day. Everything else is behind "More".
+  show(wordmark(), h('section', { class: 'sheet unlock' },
     h('h1', {}, 'Unlock your nest'),
+    quick, both ? h('p', { class: 'or' }, 'or') : null,
     h('form', { onsubmit: unlock, autocomplete: 'off' },
       isKey ? null : [h('label', { for: 'pass' }, 'Passphrase'), h('div', { class: 'row join' }, box, seen)],
-      h('div', { class: 'row' }, go, quick), note),
-    both ? h('p', { class: 'small' }, 'No passkey on this device? Then your computer asks for a phone or a security key. Cancel that, unlock with your passphrase, and add a passkey for this device below.') : null,
-    limits(false),
-    h('p', { class: 'small' }, `Config last changed on ${when(config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`),
-    h('div', { class: 'row small' },
-      isKey || !passkeyPossible() ? null : h('button', { type: 'button', class: 'link', onclick: () => addPasskeyScreen(config) }, both ? 'Add a passkey for another device' : 'Add a passkey for quick unlock'),
-      both ? h('button', { type: 'button', class: 'link', onclick: () => newWordsScreen(config) }, 'Passphrase forgotten? Make new words with your passkey') : null,
-      h('button', { type: 'button', class: 'link', onclick: () => recoverScreen(config) }, isKey ? 'Passkey lost? Use my recovery code' : 'Passphrase forgotten? Use my recovery code'),
-      h('button', { type: 'button', class: 'link', onclick: () => setupScreen(config) }, 'Token expired or passphrase lost? Run setup again'))));
-  if (!isKey) { box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
+      go), note,
+    link(isKey ? 'Lost your passkey?' : 'Forgot your passphrase?', () => forgotScreen(config)),
+    h('p', { class: 'small' }, 'The address must be ', h('strong', {}, location.host + location.pathname), '. A copy at another address could steal what you type.'),
+    h('details', {}, h('summary', {}, 'More'),
+      isKey || !passkeyPossible() ? null : link('Add a passkey on this device', () => addPasskeyScreen(config)),
+      link('Run setup again (new token)', () => setupScreen(config)),
+      h('ul', { class: 'limits' },
+        h('li', {}, 'Do not use it on an employer\'s device or for an employer\'s files.'),
+        h('li', {}, 'It is not a backup. Keep your original until you have picked the file up.'),
+        h('li', {}, 'Not for passwords or identity documents. GitHub can read the files unless file encryption was turned on at setup.'),
+        h('li', {}, 'On a borrowed computer, use a private window. Downloaded files stay in its Downloads folder.')),
+      h('p', { class: 'small' }, `Config last changed on ${when(config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`))));
+  if (!isKey) { if (!both) box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
 }
 
 // Demo mode: the pretend GitHub in this page's memory. Its calls never use the network.

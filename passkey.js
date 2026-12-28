@@ -2,10 +2,10 @@
 // the recovery code. Neither needs a new token. Both end with a new config file for the site.
 import { enter, makeSession, route, show, wordmark } from './app.js';
 import { siteRepo } from './checks.js';
-import { makePasskey, openConfig, openRecovery, openWithPasskey, passkeyKey, passkeysOf, sealConfig, sealForPasskey, tidy } from './lock.js';
+import { makePasskey, openConfig, openRecovery, openWithPasskey, passkeyKey, passkeyPossible, passkeysOf, sealConfig, sealForPasskey, tidy } from './lock.js';
 import { loadLists, pickWords } from './passphrase.js';
 import { S } from './settings.js';
-import { field, githubLink, input, placeConfig, placeFile, runButton, secretField } from './setup.js';
+import { field, githubLink, input, placeConfig, placeFile, runButton, secretField, setupScreen } from './setup.js';
 import { RECOVERY } from './store.js';
 import { fill, h } from './util.js';
 
@@ -100,6 +100,17 @@ async function wordsStep(p, config, secret, used) {
         + (!lost ? '' : used ? ' Afterwards only the passkey you just used still works. Add the ones on your other devices again.'
           : ' Afterwards add your passkeys again: the ones you have now stop working.'));
     }));
+}
+
+// One page for everyone who cannot get in. The easiest way comes first.
+export function forgotScreen(config) {
+  const isKey = config.passphraseKind === 'passkey';
+  const p = screen(isKey ? 'Lost your passkey?' : 'Forgot your passphrase?', h('p', {}, 'Pick one way. Your files are not deleted.'));
+  const way = (label, text, go) => h('button', { type: 'button', class: 'way', onclick: () => go(config) }, h('strong', {}, label), h('span', {}, text));
+  p.step(false,
+    passkeysOf(config).length && passkeyPossible() ? way('Use my passkey', 'On the phone or computer where you made it.', newWordsScreen) : null,
+    way('Use my recovery code', 'Log in to GitHub and copy it. Only if you turned it on before.', recoverScreen),
+    way('Start again with a new token', 'Works without the other two and takes a few minutes. Only if you encrypted your files, it needs the old passphrase or passkey.', setupScreen));
 }
 
 export function newWordsScreen(config) {

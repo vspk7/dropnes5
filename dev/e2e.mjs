@@ -89,11 +89,14 @@ const WEBM = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJZEU
 const MP4 = 'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN0bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAp50cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAQAAABAAAAAAIWbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAKABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABwW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYFzdGJsAAAAvXN0c2QAAAAAAAAAAQAAAK1hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAM2F2Y0MBZAAK/+EAGGdkAAqs2UlsBEAAAAMAQAAAAwKDxIllgAEABGjvvLD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAGHgAABh4AAAAGHN0dHMAAAAAAAAAAQAAAAUAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAA4Y3R0cwAAAAAAAAAFAAAAAQAAEAAAAAABAAAoAAAAAAEAABAAAAAAAQAAAAAAAAABAAAIAAAAABxzdHNjAAAAAAAAAAEAAAABAAAABQAAAAEAAAAoc3RzegAAAAAAAAAAAAAABQAAAt4AAAANAAAADAAAAAwAAAAMAAAAFHN0Y28AAAAAAAAAAQAAA6QAAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMQAAAAhmcmVlAAADF21kYXQAAAK3BgX//7PcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MSBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MyBtZT1oZXggc3VibWU9MiBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0wIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MCA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0wIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgc3RpdGNoYWJsZT0xIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTEga2V5aW50PTI1MCBrZXlpbnRfbWluPTUgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAfZYiEABX/5P8F4PqBgW/d/9vy1YQysn972S7h4JkPgQAAAAlBmiQYgl/+q4AAAAAIQZ5CQgn/NSEAAAAIAZ5hRBL/REAAAAAIAZ5jRBL/REE=';
 
 let PASS = '';
+// The unlock screen: something behind "More", and the page for people who forgot.
+async function more(page, name) { await page.getByText('More', { exact: true }).click(); await btn(page, name).click(); }
+async function forgot(page, way) { await page.getByRole('button', { name: /^(Forgot your passphrase|Lost your passkey)/ }).click(); await page.getByRole('button', { name: way }).click(); }
 async function toTokenStep(page) {
   await page.goto(URL0);
-  const again = btn(page, 'Token expired or passphrase lost? Run setup again');
-  await again.or(btn(page, 'This is my site')).waitFor();
-  if (await again.isVisible()) await again.click();
+  const forgot = page.getByRole('button', { name: /^(Forgot your passphrase|Lost your passkey)/ });
+  await forgot.or(btn(page, 'This is my site')).waitFor();
+  if (await forgot.isVisible()) await more(page, 'Run setup again (new token)');
   await btn(page, 'This is my site').click();
   await page.getByLabel('Owner (your').fill(who.owner);
   await page.getByLabel('Name of the files repo').fill(who.repo);
@@ -1121,10 +1124,10 @@ await part('setup on a github.io address', async () => {
   const t = await G.locator('.checks').innerText();
   ok(!/: (failed|look at this)/.test(t), 'on an HTTPS address every check passes', t);
   await btn(G, 'Lock').click();
-  await btn(G, 'Token expired or passphrase lost? Run setup again').waitFor();
+  await btn(G, 'Forgot your passphrase?').waitFor();
   await G.locator('#pass').fill(PASS);
   await btn(G, 'Unlock').click();
-  await btn(G, 'Token expired or passphrase lost? Run setup again').click();
+  await more(G, 'Run setup again (new token)');
   await G.waitForTimeout(3000);
   ok(await sees(G, 'Set up again') && await G.getByRole('tab').count() === 0, 'an unlock under way does not jump over the setup screen');
   await G.context().close();
@@ -1238,7 +1241,7 @@ await part('passkey', async () => {
   const c = JSON.parse(config);
   ok(c.passphraseKind === 'passkey' && !c.kdf && c.passkey.credId, 'a passkey config holds no passphrase lock');
   await K.goto(URL0);
-  ok(await sees(K, 'Check the address bar'), 'the passkey screen shows the warnings too');
+  ok(await sees(K, 'The address must be'), 'the passkey screen shows the warnings too');
   await btn(K, 'Unlock with your passkey').click();
   await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
   await dropIt(K, 'keyed', [F('k.txt', 'k')]);
@@ -1253,7 +1256,7 @@ await part('passkey', async () => {
   await K.goto(URL0);
   await btn(K, 'Unlock with your passkey').click();
   await K.locator('.note.bad').waitFor({ timeout: 70000 });
-  ok(await btn(K, 'Token expired or passphrase lost? Run setup again').isVisible(), 'without the passkey there is a way back to setup');
+  ok(await btn(K, 'Lost your passkey?').isVisible(), 'without the passkey there is a way back to setup');
   await K.context().close();
 });
 
@@ -1268,7 +1271,7 @@ await part('words and a passkey together', async () => {
   const take = async (name = 'dropnest-config.json') => { const d = await download(K, () => btn(K, `Download ${name}`).click()); return d.bytes.toString(); };
   await K.goto(URL0);
   ok(await sees(K, 'Unlock your nest') && !(await btn(K, 'Unlock with your passkey').isVisible()), 'without a passkey there is no passkey button');
-  await btn(K, 'Add a passkey for quick unlock').click();
+  await more(K, 'Add a passkey on this device');
   await K.locator('#oldwords').fill('not the right words');
   await btn(K, 'Show: Your passphrase').click();
   ok(await K.locator('#oldwords').getAttribute('type') === 'text' && await btn(K, 'Hide: Your passphrase').isVisible(), 'Show makes the typed passphrase readable');
@@ -1305,7 +1308,7 @@ await part('words and a passkey together', async () => {
   await cdp2.send('WebAuthn.enable');
   await cdp2.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
   await btn(other, 'Lock').click();
-  await btn(other, 'Add a passkey for another device').click();
+  await more(other, 'Add a passkey on this device');
   await other.locator('#oldwords').fill(plainPass);
   await btn(other, 'Continue').click();
   await btn(other, 'Make the passkey').click();
@@ -1323,7 +1326,7 @@ await part('words and a passkey together', async () => {
   await btn(K, 'Lock').click();
   { const x = JSON.parse(file1); x.setupId = 'ffffffffffffffff'; keyFiles = { 'dropnest-passkey-1.json': JSON.stringify(x), 'dropnest-passkey-2.json': 'broken' }; }
   await K.goto(URL0);
-  await btn(K, 'Add a passkey for quick unlock').waitFor();
+  await btn(K, 'Forgot your passphrase?').waitFor();
   ok(!(await btn(K, 'Unlock with your passkey').isVisible()), 'passkey files of an older setup, or broken ones, are left out');
   keyFiles = {};
 
@@ -1337,7 +1340,16 @@ await part('words and a passkey together', async () => {
 
   config = withKey;
   await K.goto(URL0);
-  await btn(K, 'Passphrase forgotten? Make new words with your passkey').click();
+  await sees(K, 'Unlock your nest');
+  await shot(K, '27-unlock');
+  ok(await K.locator('.sheet button:visible, .sheet input:visible').count() === 5, 'the unlock screen shows only what is needed every day');
+  await btn(K, 'Forgot your passphrase?').click();
+  await shot(K, '28-forgot');
+  ok(await K.locator('.way').count() === 3, 'one page shows every way back in');
+  await K.getByRole('button', { name: /^Start again/ }).click();
+  ok(await sees(K, 'Set up again'), 'starting again leads to setup');
+  await K.goto(URL0);
+  await forgot(K, /^Use my passkey/);
   ok(await sees(K, 'If someone may have seen it'), 'it says when this is not enough');
   await btn(K, 'Confirm with your passkey').click();
   await K.locator('.words').waitFor();
@@ -1367,7 +1379,7 @@ await part('words and a passkey together', async () => {
 
   tweak = { IDLE_MS: 1500 };
   await K.goto(URL0);
-  await btn(K, 'Passphrase forgotten? Make new words with your passkey').click();
+  await forgot(K, /^Use my passkey/);
   await btn(K, 'Confirm with your passkey').click();
   await K.locator('.words').waitFor();
   ok(await sees(K, 'nothing was done for a while') && await K.locator('.words').count() === 0, 'an opened token does not wait on the screen forever');
@@ -1405,7 +1417,7 @@ await part('the recovery code', async () => {
 
   const N = await computer();
   await N.goto(URL0);
-  await btn(N, 'Passphrase forgotten? Use my recovery code').click();
+  await forgot(N, /^Use my recovery code/);
   await N.getByLabel('Your GitHub name').fill('test-owner');
   await N.getByLabel('Name of your private files repo').fill('test files');
   ok(await N.getByRole('link', { name: 'Open my recovery code on GitHub' }).getAttribute('href') === 'https://github.com/test-owner/test%20files/blob/HEAD/.dropnest/recovery.txt', 'the link leads to the code on GitHub');
@@ -1421,7 +1433,7 @@ await part('the recovery code', async () => {
   await view(N);
   ok(await sees(N, 'before'), 'the code alone opens the files');
   await btn(N, 'Lock').click();
-  await btn(N, 'Passphrase forgotten? Use my recovery code').click();
+  await forgot(N, /^Use my recovery code/);
   await N.getByLabel('Recovery code').fill(text);
   await btn(N, 'Open with this code').click();
   await btn(N, 'Make new words').click();
@@ -1459,7 +1471,7 @@ await part('the recovery code', async () => {
   await sees(N, 'Saved in your private files repo');
   ok(await sees(N, 'On. If you forget') && read(RECOVERY) !== oldCode, 'and it can be renewed');
   await btn(N, 'Lock').click();
-  await btn(N, 'Passphrase forgotten? Use my recovery code').click();
+  await forgot(N, /^Use my recovery code/);
   await N.getByLabel('Recovery code').fill(oldCode);
   await btn(N, 'Open with this code').click();
   ok(await sees(N, 'has ended or was deleted'), 'a code with a dead token says what to do');

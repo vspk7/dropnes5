@@ -61,6 +61,15 @@ div.warn { margin-bottom: 1rem; }
 .limits li { margin-bottom: .4rem; }
 .limits strong { overflow-wrap: anywhere; }
 
+/* unlock */
+.unlock > button, .unlock form > button { width: 100%; min-height: 3rem; font-weight: 600; }
+.unlock form { margin-bottom: .75rem; }
+.or { text-align: center; color: var(--soft); margin: .6rem 0 .2rem; }
+.unlock summary { padding: .4rem 0; cursor: pointer; }
+.way { display: block; width: 100%; padding: .8rem 1rem; margin-bottom: .75rem; background: transparent; color: var(--ink); text-align: left; }
+.way strong { display: block; color: var(--act); }
+.way span { font-size: .9rem; color: var(--soft); }
+
 /* setup */
 .steps { list-style: none; counter-reset: step; margin: 1.5rem 0 0; padding: 0; }
 .steps > li { counter-increment: step; position: relative; padding: .9rem 0 .4rem 2.6rem; border-top: 1px solid var(--faint); }

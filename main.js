@@ -160,7 +160,7 @@ async function recoveryBox(s, el) {
       h('p', {}, 'Whoever can open that repo, or your GitHub account, can then use the code.'),
       names && !alone ? h('p', { class: 'warn' }, SHARED) : on('Turn on the recovery code'),
     ] : [
-      now === 'on' ? h('p', { class: 'good' }, 'On. If you forget your passphrase, choose "Use my recovery code" on the unlock screen.')
+      now === 'on' ? h('p', { class: 'good' }, 'On. If you forget your passphrase, press "Forgot your passphrase?" on the unlock screen.')
         : h('p', { class: 'bad' }, 'The code in your files repo belongs to an older token and does not work.'),
       names && !alone ? h('p', { class: 'warn' }, SHARED + ' Turn it off, delete the token on GitHub, and run setup again.') : null,
       h('div', { class: 'row' }, now === 'old' && alone ? on('Renew it') : null, off),

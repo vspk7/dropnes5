@@ -5,7 +5,7 @@ walked through on a real account.
 
 ## The token is about to end, or has ended
 
-1. Open your page and choose "Run setup again" on the unlock screen.
+1. Open your page and open "More" on the unlock screen and choose "Run setup again".
 2. Follow the steps: same files repo, **new** token, **new** passphrase.
 3. Replace `dropnest-config.json` in the site repo with the new one.
 4. Delete the old token: GitHub, Settings, Developer settings, Personal access tokens,
@@ -16,7 +16,7 @@ the file key can be carried over.
 
 ## Add a passkey for quick unlock
 
-On the unlock screen choose "Add a passkey for quick unlock", type your passphrase, make the passkey
+On the unlock screen open "More", choose "Add a passkey on this device", type your passphrase, make the passkey
 and test it. Then press "Open GitHub to save it": GitHub opens with a small new file already filled
 in, for example `dropnest-passkey-1.json`. Press "Commit changes". No new token is needed, and the
 passphrase keeps working. Do this only on your own device.
@@ -37,12 +37,11 @@ After a new setup with a new token, renew it in the same place.
 
 ## The passphrase is lost
 
-If the recovery code is on: choose "Passphrase forgotten? Use my recovery code" on the unlock screen,
+If the recovery code is on: press "Forgot your passphrase?" on the unlock screen, then "Use my recovery code",
 open the code on GitHub, copy all of it, and paste it. Then make new words and put the new
 `dropnest-config.json` on the site. Add your passkeys again afterwards.
 
-If you added a passkey: on the unlock screen choose "Passphrase forgotten? Make new words with your
-passkey", write the new words down, and put the new `dropnest-config.json` on the site. Passkeys on your other
+If you added a passkey: press "Forgot your passphrase?", then "Use my passkey", write the new words down, and put the new `dropnest-config.json` on the site. Passkeys on your other
 devices must then be added again.
 
 Without either: same steps as for an ended token. The files are not affected, **unless file encryption was on**: then nobody
