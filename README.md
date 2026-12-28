@@ -23,7 +23,10 @@ This project was called **dropnest** until December 2026. Setups made before tha
 [Set it up](#set-it-up) · [Every day](#every-day) · [What it does](#what-it-does) ·
 [Getting in](#getting-in-and-getting-back-in) · [Sharing](#if-someone-else-had-access) ·
 [Limits](#limits) · [Full repo](#when-the-files-repo-gets-full) ·
-[How it works](#how-it-works) · [Check it yourself](#check-it-yourself)
+[How it works](#how-it-works) · [Questions](#questions) · [Check it yourself](#check-it-yourself)
+
+**Full documentation:** [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md), with setup, daily use, security, a code guide
+and troubleshooting.
 
 ## Who should not use it
 
@@ -116,8 +119,9 @@ open your GitHub account can use it too, so keep two-step login on. There is non
 when other people can open the files repo.
 
 **Passkeys** are saved as small files on your site (`dropnest-passkey-1.json`, `-2` and so on, up to 8).
-GitHub opens with the file filled in. A passkey works only at the web address where it was made. On a
-device without one, cancel the question and use your words.
+GitHub opens with the file filled in, and the passkey counts only after you press "Commit changes". It works
+only at the web address where it was made. One that is saved in Google Password Manager needs a browser
+that is signed in to that Google account. On a device without a passkey, cancel the question and use your words.
 
 **With file encryption on**, lost words and no passkey mean that the files are lost for good.
 
@@ -184,6 +188,62 @@ must be strong**. That is why the page prefers to pick it for you.
 
 The token reaches only the files repo, never the site. So a stolen token cannot change the page itself.
 That is also why you press "Commit changes" yourself for the few files that belong on the site.
+
+## Questions
+
+<details><summary><strong>How do I change my passphrase?</strong></summary>
+
+Unlock, press "Check my setup", then "Change my passphrase". Write the six new words down, and replace the
+text of `dropnest-config.json` on GitHub with the new one. Your token, passkeys, recovery code and files stay.
+</details>
+
+<details><summary><strong>Can I choose my own password?</strong></summary>
+
+Yes, during setup: "Choose your own", at least 16 characters. Six random words are safer, because anyone can
+try guesses against the locked token. "Change my passphrase" always gives six random words.
+</details>
+
+<details><summary><strong>I forgot my passphrase. Are my files lost?</strong></summary>
+
+No, unless you turned file encryption on. Press "Forgot your passphrase?" and use your passkey or your
+recovery code. Without either, start again with a new token. With file encryption on, the files are lost if
+you have neither the passphrase nor a passkey.
+</details>
+
+<details><summary><strong>Someone may have seen my passphrase. Is changing it enough?</strong></summary>
+
+No. The old words still open the old locked file in the history of your site repo. Use "Shut everyone else
+out", and delete the old token on GitHub.
+</details>
+
+<details><summary><strong>Windows asks for a phone or a security key. Why?</strong></summary>
+
+This browser has no passkey that your site knows. Press "Cancel", use your words, and choose "Add a passkey on
+this device".
+</details>
+
+<details><summary><strong>Can GitHub read my files?</strong></summary>
+
+Yes, unless you turn on file encryption at setup.
+</details>
+
+<details><summary><strong>Can I share it with a friend?</strong></summary>
+
+It is made for one person. Anyone who can unlock the page can read and delete everything. It is better if your
+friend sets up their own copy.
+</details>
+
+<details><summary><strong>Does an upload go on after I close the page?</strong></summary>
+
+No. Keep the page open until the drop is done.
+</details>
+
+<details><summary><strong>Do my files disappear after 7 days?</strong></summary>
+
+No. An expired drop is only marked. You decide whether to remove it.
+</details>
+
+More questions and a troubleshooting table are in the [documentation](docs/DOCUMENTATION.md#frequently-asked-questions).
 
 ## Check it yourself
 
