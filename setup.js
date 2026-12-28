@@ -45,6 +45,19 @@ export function runButton(label, run, cls, scope) {
 export const placeConfig = (config, scope) => placeFile('dropnest-config.json', JSON.stringify(config, null, 2) + '\n',
   (now) => now.setupId === config.setupId && now.cipher?.iv === config.cipher.iv && now.backup?.cipher?.iv === config.backup?.cipher.iv, scope);
 
+// A phone gives a tapped GitHub link to the GitHub app, which cannot always show the page. An
+// address that is pasted into the address bar stays in the browser.
+export function githubLink(href, label, why) {
+  const note = h('p', { class: 'note', role: 'status' });
+  return [h('div', { class: 'row' }, h('a', { class: 'press', href, target: '_blank', rel: 'noopener noreferrer' }, label)),
+    h('details', { class: 'app' }, h('summary', {}, 'Did the GitHub app open instead?'),
+      h('p', {}, why),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: async () => {
+        try { await navigator.clipboard.writeText(href); note.textContent = 'Copied.'; } catch { note.textContent = 'Could not copy. Hold the button above and copy its link.'; }
+      } }, 'Copy the link')), note,
+      h('p', {}, 'Then open a new tab in this browser, hold the address bar, choose Paste, and go.'))];
+}
+
 // Puts one small file on the site. The page itself cannot: its token must never be able to change
 // the site. So GitHub opens with the file filled in, and the user only commits it. A file that is
 // there already cannot be filled in by a link, so then the text is copied and pasted.
@@ -66,18 +79,7 @@ export function placeFile(name, text, isIt, scope) {
         fetch('./' + name, { cache: 'no-store' }).then((r) => r.ok).catch(() => false),
       ]);
       const on = encodeURIComponent(branch || 'main');
-      const go = (href, label) => {
-        // A phone gives a tapped GitHub link to the GitHub app, which cannot show the filled-in
-        // file. An address that is pasted into the address bar stays in the browser.
-        const note = h('p', { class: 'note', role: 'status' });
-        return [h('div', { class: 'row' }, h('a', { class: 'press', href, target: '_blank', rel: 'noopener noreferrer' }, label)),
-          h('details', { class: 'app' }, h('summary', {}, 'Did the GitHub app open instead?'),
-            h('p', {}, 'The file is not filled in there. Come back here and copy the link.'),
-            h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: async () => {
-              try { await navigator.clipboard.writeText(href); note.textContent = 'Copied.'; } catch { note.textContent = 'Could not copy. Hold the button above and copy its link.'; }
-            } }, 'Copy the link')), note,
-            h('p', {}, 'Then open a new tab in this browser, hold the address bar, choose Paste, and go.'))];
-      };
+      const go = (href, label) => githubLink(href, label, 'The file is not filled in there. Come back here and copy the link.');
       const commit = h('li', {}, 'Press ', h('strong', {}, 'Commit changes'), ', and once more in the small window that opens. Change nothing else.');
       const back = h('li', {}, 'Come back to this tab.');
       if (!there) {

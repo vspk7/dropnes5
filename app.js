@@ -1,10 +1,10 @@
 // Start here. Guards first, then: setup, unlock, or the main screen.
 import { FakeGitHub } from './fake-github.js';
 import { makeGitHub } from './github.js';
-import { checkConfig, loadFrame, openConfig, openWithPasskey, passkeyPossible, passkeysOf } from './lock.js';
+import { checkConfig, loadFrame, openConfig, openRecovery, openWithPasskey, passkeyPossible, passkeysOf, sealRecovery } from './lock.js';
 import { fetchConfig, fetchPasskeys } from './checks.js';
 import { mainScreen } from './main.js';
-import { addPasskeyScreen, newWordsScreen } from './passkey.js';
+import { addPasskeyScreen, newWordsScreen, recoverScreen } from './passkey.js';
 import { begin, setOnLock, watch } from './session.js';
 import { setupScreen } from './setup.js';
 import { checkPrivate, dropFiles, importFileKey, newJob } from './store.js';
@@ -74,6 +74,21 @@ export async function route(why = '') {
   if (config) unlockScreen(config, why); else setupScreen(null);
 }
 
+// What a page keeps in memory while it is unlocked.
+export async function makeSession(secret, config) {
+  const s = {
+    gh: makeGitHub(secret), setupId: secret.setupId, expires: secret.expires, kind: config.passphraseKind, both: passkeysOf(config).length > 0,
+    readmeList: !!secret.readmeList, fileKey: secret.fileKey ? await importFileKey(unb64(secret.fileKey)) : null,
+    recovery: secret.fileKey ? null : {
+      make: () => sealRecovery(secret),
+      fits: (text) => openRecovery(text).then((x) => x.token === secret.token, () => false),
+    },
+  };
+  try { await checkPrivate(s); } catch (e) { s.gh.stop(); throw e; }
+  return s;
+}
+export function enter(s) { begin(s); mainScreen(s); }
+
 const limits = (enc) => h('ul', { class: 'limits' },
   h('li', {}, 'Check the address bar: ', h('strong', {}, location.host + location.pathname), '. A copy of this page at another address could steal what you type.'),
   h('li', {}, 'Do not use it on an employer\'s device or for an employer\'s files.'),
@@ -110,14 +125,9 @@ function unlockScreen(config, why) {
       note.textContent = withKey ? 'Waiting for your passkey…' : 'Making the key…';
       const secret = withKey && !isKey ? (await openWithPasskey(config)).secret : await openConfig(config, typed, (p) => { note.textContent = `Making the key… ${Math.round(p * 100)}%`; });
       note.textContent = 'Asking GitHub…';
-      s = {
-        gh: makeGitHub(secret), setupId: secret.setupId, expires: secret.expires, kind: config.passphraseKind, both: passkeysOf(config).length > 0,
-        readmeList: !!secret.readmeList, fileKey: secret.fileKey ? await importFileKey(unb64(secret.fileKey)) : null,
-      };
-      await checkPrivate(s);
+      s = await makeSession(secret, config);
       if (!go.isConnected) { s.gh.stop(); return; } // the user went on to setup meanwhile
-      begin(s);
-      mainScreen(s);
+      enter(s);
     } catch (err) {
       s?.gh.stop();
       note.className = 'note bad';
@@ -134,11 +144,13 @@ function unlockScreen(config, why) {
     h('form', { onsubmit: unlock, autocomplete: 'off' },
       isKey ? null : [h('label', { for: 'pass' }, 'Passphrase'), h('div', { class: 'row join' }, box, seen)],
       h('div', { class: 'row' }, go, quick), note),
+    both ? h('p', { class: 'small' }, 'No passkey on this device? Then your computer asks for a phone or a security key. Cancel that, unlock with your passphrase, and add a passkey for this device below.') : null,
     limits(false),
     h('p', { class: 'small' }, `Config last changed on ${when(config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`),
     h('div', { class: 'row small' },
       isKey || !passkeyPossible() ? null : h('button', { type: 'button', class: 'link', onclick: () => addPasskeyScreen(config) }, both ? 'Add a passkey for another device' : 'Add a passkey for quick unlock'),
       both ? h('button', { type: 'button', class: 'link', onclick: () => newWordsScreen(config) }, 'Passphrase forgotten? Make new words with your passkey') : null,
+      h('button', { type: 'button', class: 'link', onclick: () => recoverScreen(config) }, isKey ? 'Passkey lost? Use my recovery code' : 'Passphrase forgotten? Use my recovery code'),
       h('button', { type: 'button', class: 'link', onclick: () => setupScreen(config) }, 'Token expired or passphrase lost? Run setup again'))));
   if (!isKey) { box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
 }

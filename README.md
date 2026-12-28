@@ -58,6 +58,8 @@ a stronger setup, updating.
   check, or a passkey. Passkeys can also be **added beside the passphrase**, one for each of your
   devices, for quick unlock and for making new words when the old ones are forgotten. GitHub opens
   with the file filled in, so saving one is a press on "Commit changes".
+- Optional: a **recovery code** in your private files repo. If you forget your passphrase, log in to
+  GitHub, copy the code, and you are back in. Off until you turn it on under "Check my setup".
 - Optional: encrypt files and names before upload.
 - "Check my setup" tests the repo, the token and the site's files at any time.
 

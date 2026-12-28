@@ -6,6 +6,7 @@ import { b64, count, day, fromUtf8, gitId, hex, rand, size, sleep, unb64, utf8 }
 
 const INDEX = '.dropnest/index.json';
 const README = 'README.md';
+export const RECOVERY = '.dropnest/recovery.txt';
 const SHA = /^[0-9a-f]{40}$/;
 
 // ---- optional file encryption ----
@@ -181,7 +182,8 @@ export function asCode(name) {
 }
 
 export function readmeText(st, s) {
-  const top = '# dropnest files\n\nThis list is written by dropnest at every change. Do not edit it by hand.\n\n';
+  const top = '# dropnest files\n\nThis list is written by dropnest at every change. Do not edit it by hand.\n\n'
+    + (st.files.has(RECOVERY) ? `Passphrase forgotten? [Open your recovery code](${RECOVERY}), copy it, and paste it on the dropnest page.\n\n` : '');
   const drops = listDrops(st);
   if (s.fileKey && !s.readmeList) {
     const plain = drops.flatMap((d) => d.files).filter((f) => !f.enc).length;
@@ -454,6 +456,22 @@ export const removeExpired = (s, drops) => save(s, 'expired', count(drops.length
     .filter((f) => shown.has(f.path) && sameFile(f, shown.get(f.path))).flatMap((f) => storedAt(st, f.path));
   return del.length ? { del } : null;
 });
+
+// The recovery code. Its text comes from lock.js; null takes the file away (Git's history keeps it).
+export async function setRecovery(s, text) {
+  if (text === null) { await save(s, 'recovery code', 'off', (st) => (st.files.has(RECOVERY) ? { del: [RECOVERY] } : null)); return; }
+  const bytes = utf8(text);
+  await loadState(s); // checks that the repo is still private
+  const sha = await s.gh.putBlob(bytes);
+  await save(s, 'recovery code', 'on', () => ({ add: [{ path: RECOVERY, sha, size: bytes.length }] }));
+}
+// "off", "on", or "old" when it belongs to an earlier token or does not open.
+export async function recoveryState(s, st) {
+  const f = st.files.get(RECOVERY);
+  if (!f) return 'off';
+  if (s.recoverySeen?.sha !== f.sha) s.recoverySeen = { sha: f.sha, ok: await s.recovery.fits(fromUtf8(await s.gh.blob(f.sha))) };
+  return s.recoverySeen.ok ? 'on' : 'old';
+}
 
 export const setKeep = (s, name, keep) => save(s, keep ? 'keep' : 'unkeep', name, (st) => {
   if (!findDrop(st, name)) return null;

@@ -6,7 +6,7 @@ import { cleanFolder } from './names.js';
 import { mayBeLarge, sniff } from './preview.js';
 import { current, inUse, lock, stayUnlocked, work } from './session.js';
 import {
-  dropFiles, expired, fetchFile, historyRewritten, listDrops, loadState, markGot, newJob, removeExpired, removeFiles, setKeep, uploadsFor,
+  dropFiles, expired, fetchFile, historyRewritten, listDrops, loadState, markGot, newJob, recoveryState, removeExpired, removeFiles, setKeep, setRecovery, uploadsFor,
 } from './store.js';
 import { clock, count, fill, h, saveToDisk, size, twoPress, when } from './util.js';
 import { openZip, pack, squeezedShare } from './zip.js';
@@ -81,7 +81,8 @@ export function mainScreen(s) {
     setup.hidden = false;
     panes.forEach((p) => { p.hidden = true; });
     tabs.forEach((t) => { t.setAttribute('aria-selected', 'false'); t.tabIndex = 0; });
-    fill(setup, h('h2', { tabIndex: -1 }, 'Check my setup'), st.el, list);
+    const recovery = h('div');
+    fill(setup, h('h2', { tabIndex: -1 }, 'Check my setup'), st.el, list, recovery);
     setup.querySelector('h2').focus();
     await st.run(async (say) => {
       say('Checking…');
@@ -91,6 +92,7 @@ export function mainScreen(s) {
         h('strong', {}, `${c.name}: ${c.ok === true ? 'passed' : c.ok === false ? 'failed' : 'look at this'}`), h('span', {}, c.text),
         c.rows ? h('details', {}, h('summary', {}, 'Fingerprint of each site file'),
           h('ul', { class: 'prints' }, c.rows.map(([sum, path]) => h('li', {}, h('strong', {}, path), h('code', {}, sum))))) : null)));
+      if (!s.demo) await recoveryBox(s, recovery);
     });
   }
 
@@ -127,6 +129,42 @@ export function mainScreen(s) {
   people(s).then((names) => {
     if (names && s === current()) who.textContent = `Files repo: ${s.gh.owner}/${s.gh.repo}. ${count(names.length, 'person', 'people')} can open it: ${names.join(', ')}.`;
   }).catch((e) => { if (e.kind === 'auth') lock(e.message); });
+}
+
+// ---- the recovery code ----
+
+const SHARED = 'Other people can open your files repo, so they can read the recovery code too. It would let them in even after you remove them.';
+
+async function recoveryBox(s, el) {
+  const st = status();
+  const title = h('h2', {}, 'Recovery code');
+  if (!s.recovery) { fill(el, title, h('p', {}, 'Not possible with file encryption on: GitHub could read the code, and with it your files. Keep your passphrase safe.')); return; }
+  const now = await recoveryState(s, await loadState(s));
+  const names = await people(s);
+  const alone = names?.length === 1;
+  const act = (label, text, done) => h('button', { type: 'button', class: 'quiet', onclick: () => st.run(async (say) => {
+    say('Saving…');
+    if (text) {
+      const who = await people(s); // again: someone may have been added meanwhile
+      if (who?.length !== 1) throw new Error(who ? SHARED : 'GitHub did not say who can open the files repo. Try again later.');
+    }
+    await setRecovery(s, text ? await text() : null);
+    await recoveryBox(s, el);
+    el.querySelector('.note').textContent = done;
+  }) }, label);
+  const on = (label) => act(label, () => s.recovery.make().then((c) => `This code opens your dropnest without the passphrase. Keep it to yourself.\n\n${c}\n`), 'Saved in your private files repo.');
+  const off = act('Turn it off', null, 'Turned off. The history of the files repo still holds the old code. If someone may have seen it, delete the token on GitHub and run setup again.');
+  fill(el, title, st.el,
+    now === 'off' ? [
+      h('p', {}, 'Off. If you forget your passphrase, you need a new token. With a recovery code in your private files repo, logging in to GitHub is enough to get back in.'),
+      h('p', {}, 'Whoever can open that repo, or your GitHub account, can then use the code.'),
+      names && !alone ? h('p', { class: 'warn' }, SHARED) : on('Turn on the recovery code'),
+    ] : [
+      now === 'on' ? h('p', { class: 'good' }, 'On. If you forget your passphrase, choose "Use my recovery code" on the unlock screen.')
+        : h('p', { class: 'bad' }, 'The code in your files repo belongs to an older token and does not work.'),
+      names && !alone ? h('p', { class: 'warn' }, SHARED + ' Turn it off, delete the token on GitHub, and run setup again.') : null,
+      h('div', { class: 'row' }, now === 'old' && alone ? on('Renew it') : null, off),
+    ]);
 }
 
 // ---- Drop your files ----
@@ -404,6 +442,7 @@ function viewPane(s, setCount) {
   let drops = [];
   let cards = new Map();
   let round = 0;
+  let recovery = ''; // a warning about the recovery code
   const search = h('input', { id: 'search', type: 'search', autocomplete: 'off', oninput: () => draw() });
   const top = h('div');
   const late = h('div');
@@ -426,12 +465,16 @@ function viewPane(s, setCount) {
       say(after || '');
       draw();
       if (old?.head !== state.head) await historyRewritten(s, state);
+      const code = s.recovery ? await recoveryState(s, state) : 'off';
+      const shared = code === 'on' && ((await people(s))?.length || 1) > 1;
+      if (mine !== round) return;
+      recovery = code === 'old' ? 'Your recovery code is from an older token and does not work any more. Open "Check my setup" to renew it.' : shared ? SHARED + ' Open "Check my setup" to turn it off.' : '';
       drawTop();
     });
   }
 
   function drawTop() {
-    fill(top, s.rewritten
+    fill(top, recovery ? h('p', { class: 'warn' }, recovery) : null, s.rewritten
       ? h('p', { class: 'warn' }, 'The history of the files repo was rewritten since dropnest last saved. Files may have been changed or removed by someone else. If that was not you, revoke the token and look at the repo on GitHub.') : null);
   }
 

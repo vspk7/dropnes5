@@ -168,7 +168,7 @@ async function openUp(cipher, setupId, raw, additionalData, why) {
   } catch { fail(why); }
   const out = JSON.parse(fromUtf8(plain));
   plain.fill(0);
-  if (out.setupId !== setupId) fail('The config file does not match its own lock. Do not use it.');
+  if (setupId && out.setupId !== setupId) fail('The config file does not match its own lock. Do not use it.');
   return out;
 }
 
@@ -196,6 +196,28 @@ export async function openWithPasskey(c) {
   const raw = await passkeyKey(answer.secret);
   const key = answer.key;
   return { secret: await openUp(key.cipher, c.setupId, raw, boundBackup(c, key), PASSKEY_WRONG), raw, key };
+}
+
+// ---- the recovery code ----
+// The same secret once more, together with its own random key, as one line of text. So the text is
+// worth as much as the token: whoever reads it is in. It is kept only in the private files repo,
+// only if the user turns it on, and never when files are encrypted.
+
+const CODE = 'dropnest-recovery-1.';
+const RECOVERY = utf8('dropnest-recovery|1');
+export async function sealRecovery(secret) {
+  if (secret.fileKey) fail('With file encryption on there is no recovery code: GitHub could read it, and with it your files.');
+  const key = rand(32);
+  const { iv, data } = await lockUp(secret, secret.setupId, key, RECOVERY);
+  return CODE + url64(b64(new Uint8Array([...key, ...unb64(iv), ...unb64(data)])));
+}
+export async function openRecovery(text) {
+  const wrong = 'This is not a complete recovery code. Copy the whole file from GitHub and paste it again.';
+  const code = text.match(/dropnest-recovery-1\.([\w-]+)/)?.[1];
+  if (!code) fail(wrong);
+  let all;
+  try { all = unb64(code.replace(/-/g, '+').replace(/_/g, '/')); } catch { fail(wrong); }
+  return openUp({ iv: b64(all.subarray(32, 44)), data: b64(all.subarray(44)) }, null, all.subarray(0, 32), RECOVERY, wrong);
 }
 
 export function checkConfig(c) {

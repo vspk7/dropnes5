@@ -50,7 +50,11 @@ tests. Read this page before you trust it with anything.
   private window and delete the downloads.
 - **A passkey beside the passphrase is a second way in.** Whoever can use the device or the account
   that stores the passkey can open dropnest. It does not make a weak passphrase stronger.
-- **New words made with the passkey keep the old token.** The old locked file stays in the site
+- **The recovery code is worth as much as the token.** It is off until you turn it on. It sits in the
+  private files repo as readable text, so whoever can open that repo or your GitHub account can use
+  it, also later, from a copy or from the repo's history. dropnest does not offer it when other
+  people can open the repo or when files are encrypted. If it may have been seen, delete the token.
+- **New words made with the passkey or the recovery code keep the old token.** The old locked file stays in the site
   repo's history, and the old words still open it. If someone may have seen them, run setup again
   with a new token.
 - **A stolen token can erase everything**, history included. Free private repos cannot block

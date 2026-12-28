@@ -29,13 +29,23 @@ site repo. That stops it on the page, but the file stays in the repo's history. 
 hold the passkey, delete the token and run setup again. After a new setup the old passkey files do
 nothing; delete them and add the passkeys again.
 
+## Turn on the recovery code
+
+Unlock, press "Check my setup", and at the bottom press "Turn on the recovery code". dropnest saves
+one small file in your private files repo. Do not turn it on for a GitHub account that others use.
+After a new setup with a new token, renew it in the same place.
+
 ## The passphrase is lost
+
+If the recovery code is on: choose "Passphrase forgotten? Use my recovery code" on the unlock screen,
+open the code on GitHub, copy all of it, and paste it. Then make new words and put the new
+`dropnest-config.json` on the site. Add your passkeys again afterwards.
 
 If you added a passkey: on the unlock screen choose "Passphrase forgotten? Make new words with your
 passkey", write the new words down, and put the new `dropnest-config.json` on the site. Passkeys on your other
 devices must then be added again.
 
-Without a passkey: same steps as for an ended token. The files are not affected, **unless file encryption was on**: then nobody
+Without either: same steps as for an ended token. The files are not affected, **unless file encryption was on**: then nobody
 can open them any more.
 
 ## The passphrase or token may have been seen

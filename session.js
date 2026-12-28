@@ -33,6 +33,7 @@ export function lock(why = '') {
   const demo = session.demo;
   session.gh.stop(); // cancels requests on their way
   session.fileKey = null;
+  session.recovery = null;
   session = null;
   stay = 0;
   onLock(why, demo);
