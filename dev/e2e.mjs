@@ -1142,6 +1142,46 @@ await part('setup on a github.io address', async () => {
   config = keep;
 });
 
+await part('getting a copy, on the address of the project', async () => {
+  const keep = config;
+  config = null;
+  const N = await computer({ viewport: { width: 320, height: 640 } });
+  lastPage = N;
+  let mine = null; // what GitHub says about the copy
+  await N.route('https://api.github.com/repos/some-one/**', (r) => (mine ? r.fulfill({ json: mine, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, json: {}, headers: { 'access-control-allow-origin': '*' } })));
+  const to = (n) => N.getByRole('link', { name: n }).getAttribute('href');
+  await N.goto('https://vspk7.github.io/dropyourfiles/');
+  ok(await sees(N, 'Get your own page') && await btn(N, 'This is my site').count() === 0, 'the project\'s own address offers a copy, not the setup');
+  ok(await to('Make my copy on GitHub') === 'https://github.com/vspk7/dropyourfiles/fork', 'the first button opens the fork page');
+  await shot(N, '39-start-1');
+  await N.getByLabel('Your GitHub user name').fill('vspk7');
+  await btn(N, 'Next').click();
+  ok(await sees(N, 'This is the project itself'), 'the project itself is not taken for a copy');
+  await N.getByLabel('Your GitHub user name').fill('@Some-One');
+  await N.route('https://api.github.com/repos/Some-One/**', (r) => (mine ? r.fulfill({ json: mine }) : r.fulfill({ status: 404, json: {} })));
+  await btn(N, 'Next').click();
+  ok(await sees(N, 'There is no Some-One/dropyourfiles yet'), 'a missing copy is noticed');
+  mine = { has_pages: false };
+  await btn(N, 'Next').click();
+  ok(await to('Open the settings') === 'https://github.com/Some-One/dropyourfiles/settings/pages', 'the second button opens the right settings');
+  await shot(N, '39-start-2');
+  await btn(N, 'Next').click();
+  ok(await sees(N, 'It is not switched on yet'), 'it is noticed when the page is not switched on');
+  mine = { has_pages: true };
+  await btn(N, 'Next').click();
+  ok(await to('Open my page') === 'https://some-one.github.io/dropyourfiles/', 'the third button opens the new page');
+  ok(await N.evaluate(() => document.documentElement.scrollWidth <= 320), 'and it all fits a small phone');
+  await shot(N, '39-start-3');
+  await N.goto('https://some-one.github.io/dropyourfiles/');
+  ok(await btn(N, 'This is my site').isVisible() || await sees(N, 'Make sure this site is yours'), 'on the copy, the setup starts');
+  await N.goto('https://vspk7.github.io/dropyourfiles/');
+  await N.getByLabel('Your GitHub user name').fill('https://github.com/Some-One/other-name');
+  await btn(N, 'Next').click();
+  ok(await to('Open the settings') === 'https://github.com/Some-One/other-name/settings/pages', 'a copy with another name works too');
+  await N.context().close();
+  config = keep;
+});
+
 await part('demo mode', async () => {
   const D = await computer();
   lastPage = D;

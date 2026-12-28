@@ -120,13 +120,11 @@ You need a GitHub account with two-step login and a current version of Chrome, E
 
 ### Part 1: put the page online
 
-1. On GitHub, make a new **public** repo, for example `dropyourfiles`.
-2. Choose "Add file", "Upload files", and drag in everything in the project folder, sub-folders included.
-3. Commit directly to the `main` branch.
-4. Check that the empty file `.nojekyll` is there. Without it the page cannot unlock.
-5. Open Settings, Pages. Choose "Deploy from a branch", branch `main`, folder `/ (root)`, and press Save.
-6. Tick "Enforce HTTPS".
-7. Wait a minute or two, then open `https://YOUR-NAME.github.io/dropyourfiles/`.
+The easy way: open [the project's page](https://vspk7.github.io/dropyourfiles/). It takes you to the right place on GitHub for each step. By hand:
+
+1. On GitHub, open the project and press **Fork**, then "Create fork".
+2. In your fork, open Settings, Pages. Choose the branch `main` and the folder `/ (root)`, and press Save.
+3. Wait a minute or two, then open `https://YOUR-NAME.github.io/dropyourfiles/`.
 
 ### Part 2: follow the five steps on the page
 
@@ -179,7 +177,7 @@ This move has not been tried on the real GitHub yet. If step 4 gives an error, r
 
 ### Update the page
 
-Your copy never updates by itself. Upload the new files over the old ones, but keep `dropnest-config.json` and every `dropnest-passkey-…json`. Then press "Check my setup".
+Your copy never updates by itself. In your fork on GitHub, press "Sync fork", then "Update branch". **Never press "Discard commits"**: that would remove your config and passkey files. Then press "Check my setup" on the page.
 
 ## Passphrase, passkeys and recovery code
 
@@ -264,6 +262,7 @@ The project has about 3,400 lines of plain JavaScript, no framework and no build
 | `index.html` | The one page, with its content policy |
 | `style.css` | The look, light and dark, desktop and phone |
 | `app.js` | Start: safety checks, then setup, unlock or the main screen |
+| `start.js` | On the project's own address: helps a visitor make their own copy |
 | `setup.js` | The five setup steps, and saving a file on the site through GitHub |
 | `main.js` | The main screen: drop, view, preview, edit, "Check my setup" |
 | `passkey.js` | Adding a passkey, forgotten and changed words, shutting others out |
@@ -303,7 +302,7 @@ The project was called dropnest until December 2026. The old name stays in `drop
 
 ## Testing and publishing changes
 
-On 29 December 2026 all 342 browser checks and 12 unit tests passed. They run against a pretend GitHub, so they do not prove how the real one behaves.
+On 29 December 2026 all 352 browser checks and 12 unit tests passed. They run against a pretend GitHub, so they do not prove how the real one behaves.
 
 | Command | What it does |
 | --- | --- |
@@ -430,3 +429,7 @@ The project is new and should be treated as a trial.
 ### Outside files and licence
 
 The project is under the MIT licence. It includes `@noble/hashes` 2.5.1 (MIT), the EFF Large Wordlist (CC BY 4.0) and a list of 10,000 common passwords from SecLists (MIT).
+
+### Similar projects
+
+The idea is not new. DropYourFiles was written on its own and uses none of their code. Some that also lock a token in public: [contexter_frontend](https://github.com/o-ludvik/contexter_frontend), [barasch/notes](https://github.com/barasch/notes) and [dotlit.org](https://dotlit.org/testing/web_crypto_api.html). [StatiCrypt](https://github.com/robinmoisson/staticrypt) explains well why such a passphrase must be long.

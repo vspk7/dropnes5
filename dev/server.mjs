@@ -18,8 +18,9 @@ export function siteServer(change = () => undefined, cache = 'max-age=600') {
     try {
       const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       if (path === '/' || path === '/dropnest') { end(301, '', { location: '/dropnest/' }); return; }
-      if (!path.startsWith('/dropnest/')) { end(404, 'Not found'); return; }
-      const name = path.slice('/dropnest/'.length) || 'index.html';
+      const under = /^\/(dropnest|dropyourfiles)\//.exec(path);
+      if (!under) { end(404, 'Not found'); return; }
+      const name = path.slice(under[0].length) || 'index.html';
       const file = normalize(join(ROOT, name));
       if (!file.startsWith(ROOT.endsWith(sep) ? ROOT : ROOT + sep) || /(^|[\\/])\.git([\\/]|$)/.test(name)) { end(404, 'Not found'); return; }
       const type = { 'content-type': TYPES[extname(name)] || 'application/octet-stream' };

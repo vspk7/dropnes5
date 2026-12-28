@@ -65,7 +65,7 @@ files repo's commit list for changes you did not make.
 
 ## The files repo is getting full
 
-The steps are in the [README](../README.md#when-the-files-repo-gets-full).
+The steps are in the [documentation](DOCUMENTATION.md#when-the-files-repo-gets-full).
 
 ## A true wipe
 
@@ -89,9 +89,9 @@ a rename, run setup again from the new address. A passkey made for the old addre
 
 ## Updating
 
-Your copy never updates by itself. To update: download the new release, compare it with its
-`SHA256SUMS`, and upload the files over the old ones. Keep your `dropnest-config.json`. Then press
-"Check my setup".
+Your copy never updates by itself. To update: open your fork on GitHub, press "Sync fork", then "Update
+branch". **Never press "Discard commits"**: that would remove your config and passkey files. Then press
+"Check my setup" on the page.
 
 ## Getting everything out without DropYourFiles
 

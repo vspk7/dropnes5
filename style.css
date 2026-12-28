@@ -89,6 +89,7 @@ div.warn { margin-bottom: 1rem; }
 .steps > li.open::before { background: var(--tag); border-color: var(--tag); color: var(--on-tag); font-weight: 700; }
 .steps > li.done::before { content: "✓"; border-color: var(--good); color: var(--good); }
 .steps > li.later h2 { color: var(--soft); font-weight: 400; }
+details.app { margin-bottom: 1rem; }
 .steps .back { display: none; }
 .steps > li.done h2 { margin-bottom: .1rem; }
 .steps > li.done .back { display: block; }

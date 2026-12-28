@@ -2,12 +2,14 @@
 import { FakeGitHub } from './fake-github.js';
 import { makeGitHub } from './github.js';
 import { checkConfig, loadFrame, openConfig, openRecovery, openWithPasskey, passkeyPossible, passkeysOf, sealRecovery } from './lock.js';
-import { fetchConfig, fetchPasskeys } from './checks.js';
+import { fetchConfig, fetchPasskeys, siteRepo } from './checks.js';
 import { questions } from './help.js';
 import { mainScreen } from './main.js';
 import { addPasskeyScreen, changeScreen, forgotScreen, shutOutScreen, way } from './passkey.js';
 import { begin, leave, setOnLock, watch } from './session.js';
+import { S } from './settings.js';
 import { setupScreen } from './setup.js';
+import { startScreen } from './start.js';
 import { checkPrivate, dropFiles, importFileKey, newJob } from './store.js';
 import { fill, h, unb64, utf8, when } from './util.js';
 
@@ -72,7 +74,10 @@ export async function route(why = '') {
         h('button', { type: 'button', class: 'quiet', onclick: () => setupScreen(null) }, 'Run setup'))));
     return;
   }
-  if (config) unlockScreen(config, why); else setupScreen(null);
+  const at = siteRepo();
+  if (config) unlockScreen(config, why);
+  else if (at && `${at.owner}/${at.repo}`.toLowerCase() === S.PROJECT.toLowerCase()) startScreen();
+  else setupScreen(null);
 }
 
 // What a page keeps in memory while it is unlocked.
