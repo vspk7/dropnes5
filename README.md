@@ -11,6 +11,8 @@ No server. No app to install. No account other than GitHub.</p>
 Open your own page on one computer and drop files. Open the same page on your phone or another
 computer, unlock it, and download them. The page runs in your browser and talks straight to GitHub.
 
+[![tests](../../actions/workflows/test.yml/badge.svg)](../../actions/workflows/test.yml)
+
 **Status: new.** It passes its automated tests against a pretend GitHub. Only parts of it were tried on
 the real one (see [Tested on the real GitHub](#tested-on-the-real-github)), so treat it as a trial.
 
@@ -72,12 +74,14 @@ a stronger setup, updating.
 - The chosen files are listed before you send, and each can be removed again.
 - "Compress into one .zip", if you want to, with an undo. Text, code and data shrink well; photos,
   videos and most PDFs do not. The size limit counts after compressing.
-- Three small files go up at a time. Pause and continue. If GitHub asks for a pause or the internet
+- Three small files go up at a time. Pause, continue or cancel; a cancelled
+  drop leaves nothing behind. If GitHub asks for a pause or the internet
   drops, it waits and goes on by itself, as long as the page stays open.
 - File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
 
 **Receiving**
-- Preview of pictures, PDF, video (MP4, WebM), sound and text. Search by name.
+- Preview of pictures, PDF, video (MP4, WebM), sound and text. Search by name. Sort by date,
+  name or size.
 - Download one file, the whole drop as a .zip, or "Download, then remove".
 - Shows whether a drop was picked up. Drops expire after 7 days unless you press "Keep". Nothing is
   removed without a click.
@@ -186,6 +190,7 @@ JavaScript, plus one frozen library in `vendor/`.
   Playwright (`npm install playwright`) and `openssl`. The page under test is the published
   code, with its real content policy; the browser is only told that `api.github.com` is this
   computer.
+- GitHub runs all of this by itself at every push (`.github/workflows/test.yml`).
 - `node dev/server.mjs` serves the page on your own computer.
 - `dev/real-test.html` measures the real GitHub with a throwaway repo and token.
 

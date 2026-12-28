@@ -18,21 +18,27 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
   let holds = 0;
   let offlineSince = 0;
 
-  async function pace() {
+  // cancel: the signal of the one drop that a call belongs to, if any.
+  function going(cancel) {
+    if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
+    if (cancel?.aborted) throw new GhError('Cancelled.', 0, 'cancelled');
+  }
+
+  async function pace(cancel) {
     for (;;) {
       const now = Date.now();
       while (saves.length && now - saves[0] > 60000) saves.shift();
       if (saves.length < S.PER_MINUTE) { saves.push(now); return; }
       onWait?.(Math.ceil((60000 - (now - saves[0])) / 1000));
       await sleep(Math.min(1000, 60050 - (now - saves[0])));
-      if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
+      going(cancel);
     }
   }
 
   // One wait for all uploads that are on their way.
-  async function hold() {
+  async function hold(cancel) {
     while (Date.now() < holdUntil) {
-      if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
+      going(cancel);
       onWait?.(Math.ceil((holdUntil - Date.now()) / 1000), 'github');
       await sleep(Math.min(1000, holdUntil - Date.now()));
     }
@@ -49,42 +55,43 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
 
   // Waits for the internet. False when it has been away for too long.
   // Trying again is safe for every call: a save that arrived after all is recognised.
-  async function backOnline() {
+  async function backOnline(cancel) {
     offlineSince ||= Date.now();
     do {
       if (Date.now() - offlineSince > S.OFFLINE_MS) return false; // the same clock for all uploads
       onWait?.(0, 'offline');
       await new Promise((go) => {
-        const done = () => { clearTimeout(timer); removeEventListener('online', done); stop.signal.removeEventListener('abort', done); go(); };
+        const done = () => { clearTimeout(timer); removeEventListener('online', done); stop.signal.removeEventListener('abort', done); cancel?.removeEventListener('abort', done); go(); };
         const timer = setTimeout(done, 5000);
         addEventListener('online', done);
         stop.signal.addEventListener('abort', done);
+        cancel?.addEventListener('abort', done);
       });
-      if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
+      going(cancel);
     } while (navigator.onLine === false);
     return true;
   }
 
-  async function call(method, path, { body, raw, tries = method === 'GET' ? 3 : 1 } = {}) {
+  async function call(method, path, { body, raw, cancel, tries = method === 'GET' ? 3 : 1 } = {}) {
     for (let t = 1; ; t++) {
-      if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
-      if (method !== 'GET') await pace();
-      await hold();
+      going(cancel);
+      if (method !== 'GET') await pace(cancel);
+      await hold(cancel);
       try {
-        const answer = await once(method, path, body, raw);
+        const answer = await once(method, path, body, raw, cancel);
         if (method !== 'GET' && Date.now() >= holdUntil) holds = 0;
         offlineSince = 0;
         return answer;
       } catch (e) {
         if (mayWait(e)) { t--; continue; }
-        if (e.kind === 'network' && onWait && (t >= tries || navigator.onLine === false) && await backOnline()) { t = tries - 1; continue; }
+        if (e.kind === 'network' && onWait && (t >= tries || navigator.onLine === false) && await backOnline(cancel)) { t = tries - 1; continue; }
         if (t >= tries || (e.kind !== 'network' && e.kind !== 'server')) throw e;
         await sleep(t === 1 ? 1000 : 4000);
       }
     }
   }
 
-  async function once(method, path, body, raw) {
+  async function once(method, path, body, raw, cancel) {
     // Only headers that GitHub's CORS page lists may be sent, or the browser blocks the call.
     const headers = {
       Authorization: `Bearer ${token}`,
@@ -97,6 +104,7 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     const one = new AbortController();
     const end = () => one.abort();
     stop.signal.addEventListener('abort', end);
+    cancel?.addEventListener('abort', end);
     const timer = setTimeout(end, limit);
     let res;
     let data;
@@ -110,11 +118,12 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
       if (res.ok) data = raw ? new Uint8Array(await res.arrayBuffer()) : await res.json();
       else said = String((await res.json().catch(() => null))?.message || '');
     } catch {
-      if (stop.signal.aborted) throw new GhError('Locked.', 0, 'locked');
+      going(cancel);
       throw new GhError('No connection to GitHub. Check the internet connection and try again.', 0, 'network');
     } finally {
       clearTimeout(timer);
       stop.signal.removeEventListener('abort', end);
+      cancel?.removeEventListener('abort', end);
     }
     if (res.ok) return data;
     throw explain(res, said);
@@ -177,12 +186,12 @@ export function makeGitHub({ token, owner, repo, fetchFn = (...a) => fetch(...a)
     },
     putFile: (path, text, message) =>
       call('PUT', `${R}/contents/${encPath(path)}`, { body: { message, content: b64(new TextEncoder().encode(text)) } }),
-    putBlob: async (bytes) =>
-      (await call('POST', `${R}/git/blobs`, { body: { content: b64(bytes), encoding: 'base64' }, tries: 3 })).sha,
-    putTree: async (base, tree) =>
-      (await call('POST', `${R}/git/trees`, { body: { base_tree: base, tree }, tries: 3 })).sha,
-    putCommit: async (message, tree, parent) =>
-      (await call('POST', `${R}/git/commits`, { body: { message, tree, parents: [parent] }, tries: 3 })).sha,
+    putBlob: async (bytes, cancel) =>
+      (await call('POST', `${R}/git/blobs`, { body: { content: b64(bytes), encoding: 'base64' }, cancel, tries: 3 })).sha,
+    putTree: async (base, tree, cancel) =>
+      (await call('POST', `${R}/git/trees`, { body: { base_tree: base, tree }, cancel, tries: 3 })).sha,
+    putCommit: async (message, tree, parent, cancel) =>
+      (await call('POST', `${R}/git/commits`, { body: { message, tree, parents: [parent] }, cancel, tries: 3 })).sha,
     // Never forced: a forced move would throw away what another device saved.
     moveBranch: (branch, sha) =>
       call('PATCH', `${R}/git/refs/heads/${encPath(branch)}`, { body: { sha, force: false } }),

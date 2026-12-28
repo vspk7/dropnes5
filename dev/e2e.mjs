@@ -1570,6 +1570,92 @@ await part('the recovery code', async () => {
   config = KEEP;
 });
 
+await part('cancelling and sorting', async () => {
+  fake.reset();
+  config = KEEP;
+  const C = await computer();
+  lastPage = C;
+  await unlock(C, plainPass);
+  await dropIt(C, 'first', [F('a.txt', 'a')]);
+  const start = async (name, files) => {
+    await C.getByLabel('Name this drop').fill(name);
+    if (files) await pickFiles(C, files);
+    await btn(C, 'Drop').click();
+    await btn(C, 'Cancel').waitFor();
+  };
+  // While files are on their way.
+  fake.set = { saveDelay: 3000 };
+  await start('oops', [F('wrong.bin', randomBytes(900000)), F('right.txt', 'right')]);
+  await sees(C, 'Sending 1 of 2');
+  await shot(C, '33-cancel');
+  let t = Date.now();
+  await btn(C, 'Cancel').click();
+  ok(await sees(C, 'Cancelled. Nothing was saved') && Date.now() - t < 1500, 'an upload can be cancelled, and stops at once');
+  ok((await C.locator('.chosen .fname').allInnerTexts()).join() === 'wrong.bin,right.txt' && !(await btn(C, 'Cancel').isVisible()), 'the chosen files stay in the list');
+  await C.waitForTimeout(3500);
+  ok(!paths().some((p) => p.startsWith('oops/')), 'nothing of it shows up later');
+  fake.set = {};
+  await C.locator('.chosen li', { hasText: 'wrong.bin' }).getByRole('button').click();
+  await btn(C, 'Drop').click();
+  await sees(C, 'Dropped 1 file into');
+  ok(paths().filter((p) => p.startsWith('oops/')).join() === 'oops/right.txt' && content('oops/right.txt').toString() === 'right', 'without the wrong file it can be sent right after');
+  // Paused, then cancelled; then sent after all.
+  fake.set = { saveDelay: 400 };
+  await start('later', [F('1.txt', '1'), F('2.txt', '2'), F('3.txt', '3'), F('4.txt', '4'), F('5.txt', '5')]);
+  await btn(C, 'Pause').click();
+  await btn(C, 'Cancel').click();
+  await sees(C, 'Cancelled. Nothing was saved');
+  fake.set = {};
+  await btn(C, 'Drop').click();
+  await sees(C, 'Dropped 5 files into');
+  ok(paths().filter((p) => p.startsWith('later/')).length === 5, 'a paused drop can be cancelled, and sent after all');
+  // Without internet the page would wait for a quarter of an hour.
+  fake.set = { saveDelay: 1500 };
+  await start('offline', [F('o1', randomBytes(1000)), F('o2', '2')]);
+  await C.context().setOffline(true);
+  await sees(C, 'No internet. Waiting');
+  await btn(C, 'Cancel').click();
+  ok(await sees(C, 'Cancelled. Nothing was saved'), 'waiting for the internet can be cancelled too');
+  await C.context().setOffline(false);
+  fake.set = {};
+  await btn(C, 'Remove all').click();
+  // The very end: at every moment it is either cancelled or saved, never half.
+  for (const ms of [0, 150, 300, 450, 600, 750, 900]) {
+    fake.set = { saveDelay: 150, getDelay: 40 };
+    const name = `edge${ms}`;
+    await start(name, [F('e.txt', name)]);
+    await C.waitForTimeout(ms);
+    await C.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel' && !b.hidden)?.click());
+    await C.locator('.note', { hasText: /Cancelled\. Nothing|Dropped 1 file/ }).first().waitFor();
+    const said = await C.locator('.tag .note').last().innerText();
+    await C.waitForTimeout(700);
+    const there = paths().includes(`${name}/e.txt`);
+    ok(there === said.startsWith('Dropped'), `cancelled ${ms} ms after the start: what it says is what happened`, `${said} / ${there}`);
+    fake.set = {};
+    if (await btn(C, 'Remove all').isVisible()) await btn(C, 'Remove all').click();
+  }
+
+  await dropIt(C, 'Beta', [F('small.txt', 's'), F('huge.txt', 'h'.repeat(5000)), F('mid.txt', 'm'.repeat(50))]);
+  await dropIt(C, 'alpha', [F('x.txt', 'x'.repeat(200))]);
+  await view(C);
+  const names = async () => (await C.locator('.drop h2').allInnerTexts()).map((x) => x.trim());
+  await C.locator('.drop h2', { hasText: 'alpha' }).waitFor();
+  ok((await names()).slice(0, 2).join() === 'alpha,Beta', 'the newest drop comes first');
+  await C.getByLabel('Sort by').selectOption('Largest first');
+  ok((await names())[0] === 'Beta', 'drops can be sorted by size');
+  await C.getByRole('button', { name: 'Beta' }).click();
+  ok((await C.locator('.drop .files .fname').allInnerTexts()).slice(0, 3).join() === 'huge.txt,mid.txt,small.txt', 'and the files inside them too');
+  await shot(C, '34-sort');
+  await C.getByLabel('Sort by').selectOption('Name');
+  const all = await names();
+  ok(all[0] === 'alpha' && all[1] === 'Beta' && all.at(-1) === 'oops', 'drops can be sorted by name, capital letters or not', all.join());
+  await C.setViewportSize({ width: 320, height: 640 });
+  ok(await C.evaluate(() => document.documentElement.scrollWidth <= 320), 'the sort menu fits a small phone');
+  ok(await btn(C, 'Refresh').evaluate((b) => b.offsetHeight < 45), 'and no button breaks in two');
+  await shot(C, '35-sort-phone');
+  await C.context().close();
+});
+
 await part('the page for testing the real GitHub', async () => {
   fake.reset();
   const T = await computer();

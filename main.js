@@ -231,6 +231,8 @@ function dropPane(s) {
     pause.textContent = job.paused ? 'Continue' : 'Pause';
     st.say(job.paused ? 'Paused. The page still locks after 5 minutes without use.' : 'Going on…');
   } }, 'Pause');
+  let stopDrop = null; // cancels the drop that is running
+  const cancel = h('button', { type: 'button', class: 'quiet', hidden: true, onclick: () => stopDrop?.abort() }, 'Cancel');
   const form = h('fieldset', { class: 'tag-form' }, h('legend', { class: 'unseen' }, 'New drop'),
     h('div', { class: 'tag-name' }, h('label', { for: 'folder' }, 'Name this drop'), name),
     h('div', { class: 'zone' },
@@ -242,7 +244,7 @@ function dropPane(s) {
     summary, offer,
     h('div', { class: 'field' }, h('label', { for: 'text' }, 'Or send text'), text),
     h('label', { class: 'tick' }, once, 'Once everything is downloaded, remind me to delete this drop'));
-  const el = h('section', { class: 'sheet tag' }, form, h('div', { class: 'row' }, go, pause), bar, st.el);
+  const el = h('section', { class: 'sheet tag' }, form, h('div', { class: 'row' }, go, pause, cancel), bar, st.el);
 
   function add(more) {
     if (running || !more.length) return;
@@ -373,17 +375,31 @@ function dropPane(s) {
           return;
         }
       }
-      pause.hidden = false;
+      pause.hidden = cancel.hidden = false;
       bar.hidden = false;
       let line = '';
+      const stop = stopDrop = new AbortController();
+      const stopped = new Promise((_, no) => { stop.signal.addEventListener('abort', () => no(new Error('Cancelled.'))); });
       s.gh.onWait = (sec, why) => say(why === 'offline' ? 'No internet. Waiting for it to come back, then going on by itself. Keep this page open.'
         : why === 'github' ? `GitHub asked for a pause. Continuing by itself in ${sec} s. Keep this page open.`
           : `${line} Waiting ${sec} s: GitHub allows about 80 saves a minute.`);
-      await dropFiles(s, job, ({ done, total, name: n }) => {
+      const sending = dropFiles(s, job, ({ done, total, name: n }) => {
+        if (stop.signal.aborted) return;
         bar.value = done / total;
         line = n && done < total ? `Sending ${done + 1} of ${total}: ${n}` : 'Saving the drop…';
         say(line);
-      });
+      }, stop.signal, () => { pause.hidden = cancel.hidden = true; stopDrop = null; });
+      try {
+        await Promise.race([sending, stopped]); // cancelling does not wait for a slow connection
+      } catch (e) {
+        if (!stop.signal.aborted || s !== current()) throw e;
+        const maybe = job.tried.length > 0;
+        // What already arrived is not sent again. A copy, because the cancelled one may still be ending.
+        job = { ...job, sent: new Map(job.sent), tried: [...job.tried] };
+        say(maybe ? 'Cancelled. An earlier try may have been saved after all: look in View your files.'
+          : 'Cancelled. Nothing was saved. Your files are still chosen: remove what you do not want, or press Drop to send them after all.');
+        return;
+      }
       ok = true;
       say(`Dropped ${count(job.items.length, 'file')} into "${asked || job.folder}".`);
     });
@@ -395,7 +411,8 @@ function dropPane(s) {
     running = false;
     buttons();
     form.disabled = false;
-    pause.hidden = true;
+    pause.hidden = cancel.hidden = true;
+    stopDrop = null;
     pause.textContent = 'Pause';
     bar.hidden = true;
     bar.value = 0;
@@ -470,13 +487,16 @@ function viewPane(s, setCount) {
   let round = 0;
   let recovery = ''; // a warning about the recovery code
   const search = h('input', { id: 'search', type: 'search', autocomplete: 'off', oninput: () => draw() });
+  const order = h('select', { id: 'order', onchange: () => draw() },
+    [['new', 'Newest first'], ['name', 'Name'], ['big', 'Largest first']].map(([value, label]) => h('option', { value }, label)));
   const top = h('div');
   const late = h('div');
   const list = h('div', { class: 'drops' });
   const foot = h('p', { class: 'small' });
   const el = h('section', { hidden: true },
     h('div', { class: 'finder' }, h('label', { for: 'search' }, 'Search names'), search,
-      h('button', { type: 'button', class: 'quiet', onclick: () => load() }, 'Refresh')),
+      h('button', { type: 'button', class: 'quiet', onclick: () => load() }, 'Refresh'),
+      h('label', { for: 'order' }, 'Sort by'), order),
     st.el, top, late, list, foot);
 
   async function load(after) {
@@ -504,6 +524,10 @@ function viewPane(s, setCount) {
       ? h('p', { class: 'warn' }, 'The history of the files repo was rewritten since dropnest last saved. Files may have been changed or removed by someone else. If that was not you, revoke the token and look at the repo on GitHub.') : null);
   }
 
+  const weight = (d) => d.files.reduce((n, f) => n + f.size, 0);
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const sorted = (all) => (order.value === 'name' ? [...all].sort(byName) : order.value === 'big' ? [...all].sort((a, b) => weight(b) - weight(a)) : all);
+
   function draw() {
     const q = search.value.trim().toLowerCase();
     setCount(drops.length);
@@ -511,7 +535,7 @@ function viewPane(s, setCount) {
     let left = 200; // single files shown for a search
     let more = 0;
     const shown = [];
-    for (const d of drops) {
+    for (const d of sorted(drops)) {
       const nameHit = d.name.toLowerCase().includes(q);
       const files = !q || nameHit ? d.files : d.files.filter((f) => f.name.toLowerCase().includes(q) || f.zip?.some((z) => z.n.toLowerCase().includes(q)));
       if (!files.length) continue;
@@ -628,7 +652,7 @@ function viewPane(s, setCount) {
             say(c ? `Last changed ${when(c.commit.committer.date)} ("${c.commit.message.split('\n')[0]}").` : 'GitHub knows no change for this folder.');
           }) }, 'Last change')),
         own.el, after,
-        h('ul', { class: 'files' }, files.slice(0, 500).map((f) => row(d, f))),
+        h('ul', { class: 'files' }, (order.value === 'big' ? [...files].sort((a, b) => b.size - a.size) : files).slice(0, 500).map((f) => row(d, f))),
         files.length > 500 ? h('p', { class: 'small' }, `and ${files.length - 500} more. Search to find them.`) : null);
     }
     sync();

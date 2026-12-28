@@ -240,7 +240,8 @@ function inLine(s, run) {
 
 // change(st) gets a fresh copy of the repo's state and returns { add: [{path, sha, size}], del: [path] },
 // or null when there is nothing to do. It may edit st.index. It runs again on every try.
-function save(s, action, detail, change, tried = []) {
+// cancel, point: a drop can be cancelled up to the moment before its commit becomes visible.
+function save(s, action, detail, change, tried = [], cancel = null, point = null) {
   return inLine(s, async () => {
     let last = null;
     for (let t = 0; t < S.SAVE_TRIES; t++) {
@@ -273,13 +274,15 @@ function save(s, action, detail, change, tried = []) {
           ...(ch.add || []).map((f) => entry(f.path, { sha: f.sha })),
           entry(INDEX, { content: stored }),
           entry(README, { content: readmeText(st, s) }),
-        ]);
-        sha = await s.gh.putCommit(s.fileKey ? action : `${action}: ${detail}`, tree, st.head);
+        ], cancel);
+        sha = await s.gh.putCommit(s.fileKey ? action : `${action}: ${detail}`, tree, st.head, cancel);
       } catch (e) {
         if (e.kind !== 'conflict') throw e;
         last = e;
         continue;
       }
+      // From here on there is no way back: the next call may arrive even if its answer does not.
+      point?.();
       tried.push(sha);
       try {
         await s.gh.moveBranch(st.branch, sha);
@@ -341,7 +344,7 @@ export function newJob(folder, items, once) {
   return { folder, once, paused: false, sent: new Map(), tried: [], items: list };
 }
 
-async function sendPiece(s, job, { it, k, key }) {
+async function sendPiece(s, job, { it, k, key }, cancel) {
   let bytes;
   try {
     bytes = new Uint8Array(await (it.whole ? it.blob : it.blob.slice(k * S.PART, (k + 1) * S.PART)).arrayBuffer());
@@ -350,16 +353,19 @@ async function sendPiece(s, job, { it, k, key }) {
   }
   if (s.fileKey) bytes = await sealBytes(s.fileKey, bytes, pieceLabel(it.fid, k, it.n));
   const want = await gitId(bytes);
-  const got = await s.gh.putBlob(bytes);
+  const got = await s.gh.putBlob(bytes, cancel);
   if (got !== want) throw new Error(`"${it.path}" did not arrive as it was sent. Nothing was saved. Try again.`);
   job.sent.set(key, { sha: want, size: bytes.length, at: s.fileKey ? `.dropnest/data/${hex(rand(16))}` : null });
 }
 
-export async function dropFiles(s, job, onProgress) {
+// cancel: a signal. It works until onLast is called; nothing is visible in the repo before that.
+export async function dropFiles(s, job, onProgress, cancel = null, onLast = null) {
+  const cancelled = () => { if (cancel?.aborted) throw new GhError('Cancelled.', 0, 'cancelled'); };
   const now = await loadState(s); // also checks that the repo is still private
   if (!now.head) await startRepo(s);
   // An earlier try may have been saved although its answer never came back.
   for (const sha of job.tried) if (now.head && await contains(s, now.head, sha)) return;
+  cancelled();
   places(now, job); // a name that cannot work is said before anything is sent
   const total = uploadsFor(job.items, !!s.fileKey);
   let done = 0;
@@ -370,7 +376,8 @@ export async function dropFiles(s, job, onProgress) {
     for (let k = 0; k < it.n; k++) tasks.push({ it, k, key: `${i}:${k}`, size: it.whole ? it.blob.size : Math.min(S.PART, it.blob.size - k * S.PART) });
   }
   const unpaused = async () => {
-    while (job.paused) { await sleep(150); if (s.gh.stopped) throw new GhError('Locked.', 0, 'locked'); }
+    while (job.paused) { await sleep(150); if (s.gh.stopped) throw new GhError('Locked.', 0, 'locked'); cancelled(); }
+    cancelled();
   };
   // Small files go a few at a time; a large piece goes alone, so memory stays low.
   const running = new Set();
@@ -383,7 +390,7 @@ export async function dropFiles(s, job, onProgress) {
     if (failure) break;
     onProgress?.({ done, total, name: t.it.path });
     bytes += t.size;
-    const one = sendPiece(s, job, t).then(() => { done++; onProgress?.({ done, total, name: t.it.path }); }, (e) => { failure ||= e; })
+    const one = sendPiece(s, job, t, cancel).then(() => { done++; onProgress?.({ done, total, name: t.it.path }); }, (e) => { failure ||= e; })
       .finally(() => { bytes -= t.size; running.delete(one); });
     running.add(one);
   }
@@ -392,7 +399,7 @@ export async function dropFiles(s, job, onProgress) {
   await unpaused();
   onProgress?.({ done, total, name: '' });
   try {
-    await save(s, 'drop', `${job.folder} (${count(job.items.length, 'file')})`, (st) => addDrop(s, st, job), job.tried);
+    await save(s, 'drop', `${job.folder} (${count(job.items.length, 'file')})`, (st) => addDrop(s, st, job), job.tried, cancel, () => { cancelled(); onLast?.(); });
   } catch (e) {
     if (e.kind === 'refused' || e.kind === 'missing') job.sent.clear(); // GitHub may have cleaned up the pieces
     throw e;

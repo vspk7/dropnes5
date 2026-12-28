@@ -1,0 +1,32 @@
+# Runs all tests at every push and pull request. It changes nothing in the repo or on the site.
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: The list of hashes is up to date
+        run: sha256sum -c --quiet SHA256SUMS
+      - name: Checks without a browser
+        run: node dev/unit.mjs
+      # Chrome itself is already on GitHub's machine. Playwright stays outside the project folder.
+      - name: Get Playwright
+        run: npm install --prefix "$RUNNER_TEMP/pw" --no-fund --no-audit playwright@1.63.0
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Checks in a real Chrome, against a pretend GitHub
+        run: PLAYWRIGHT_FROM="$RUNNER_TEMP/pw/from-here.js" SHOTS="$RUNNER_TEMP/shots" node dev/e2e.mjs
+      - name: Keep the pictures if something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
