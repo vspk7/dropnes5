@@ -31,7 +31,8 @@ nothing; delete them and add the passkeys again.
 
 ## Turn on the recovery code
 
-Unlock, press "Check my setup", and at the bottom press "Turn on the recovery code". dropnest saves
+Unlock. Below the form a reminder offers it: press "Turn it on". Or, at any time, press "Check my
+setup", and at the bottom "Turn on the recovery code". dropnest saves
 one small file in your private files repo. Do not turn it on for a GitHub account that others use.
 After a new setup with a new token, renew it in the same place.
 

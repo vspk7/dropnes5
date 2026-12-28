@@ -108,6 +108,9 @@ div.warn { margin-bottom: 1rem; }
 .stay:empty { margin: 0; }
 .who { margin-top: 1.5rem; overflow-wrap: anywhere; }
 
+.remind { margin-top: 1rem; }
+.remind .row, .remind .note:last-child { margin-bottom: 0; }
+
 /* the tag you fill in */
 .tag { padding: 0 1.5rem 1.25rem; overflow: hidden; }
 .tag-name { margin: 0 -1.5rem 1.25rem; padding: 1.1rem 1.5rem 1.1rem 3.9rem; position: relative; border-bottom: 1px solid var(--faint); }

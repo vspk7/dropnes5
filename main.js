@@ -63,6 +63,8 @@ export function mainScreen(s) {
   const view = viewPane(s, (n) => { tabs[1].textContent = n ? `View your files (${n})` : 'View your files'; });
   const setup = h('section', { class: 'sheet', hidden: true, 'aria-label': 'Check my setup' });
   const who = h('p', { class: 'small who' });
+  const reminder = h('div'); // below the form, so that nothing jumps while the user is busy
+  s.reminder = reminder;
   const panes = [drop.el, view.el];
   const tabs = ['Drop your files', 'View your files'].map((label, i) => h('button', {
     type: 'button', role: 'tab', id: `tab${i}`, 'aria-controls': `pane${i}`, onclick: () => pick(i),
@@ -123,8 +125,9 @@ export function mainScreen(s) {
       : `The token's end date (${left.date}) has passed.`) : null,
     fullRepo(s),
     h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'What do you want to do?' }, tabs),
-    panes, setup, who);
+    panes, setup, reminder, who);
   pick(0);
+  if (!s.demo) remind(s, reminder).catch((e) => { if (e.kind === 'auth') lock(e.message); });
 
   people(s).then((names) => {
     if (names && s === current()) who.textContent = `Files repo: ${s.gh.owner}/${s.gh.repo}. ${count(names.length, 'person', 'people')} can open it: ${names.join(', ')}.`;
@@ -135,6 +138,29 @@ export function mainScreen(s) {
 
 const SHARED = 'Other people can open your files repo, so they can read the recovery code too. It would let them in even after you remove them.';
 
+async function turnOn(s) {
+  const who = await people(s); // asked every time: someone may have been added meanwhile
+  if (who?.length !== 1) throw new Error(who ? SHARED : 'GitHub did not say who can open the files repo. Try again later.');
+  await setRecovery(s, `This code opens your dropnest without the passphrase. Keep it to yourself.\n\n${await s.recovery.make()}\n`);
+  fill(s.reminder);
+}
+
+// Shown after each unlock until the user turns the code on. Nothing is remembered in the browser.
+async function remind(s, el) {
+  if (!s.recovery || await recoveryState(s, await loadState(s)) !== 'off' || (await people(s))?.length !== 1 || s !== current()) return;
+  const st = status();
+  const box = h('div', { class: 'sheet remind' }, h('h2', {}, 'No recovery code yet'),
+    h('p', {}, `If you ${s.kind === 'passkey' ? 'lose your passkey' : 'forget your passphrase'}, you will need a new token. With a recovery code in your private files repo, logging in to GitHub is enough. Whoever can open that repo, or your GitHub account, can then use the code.`),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'quiet', onclick: () => st.run(async (say) => {
+        say('Saving…');
+        await turnOn(s);
+        fill(el, h('p', { class: 'good', role: 'status' }, 'The recovery code is on. You can turn it off under "Check my setup".'));
+      }) }, 'Turn it on'),
+      h('button', { type: 'button', class: 'link', onclick: () => fill(el) }, 'Not now')), st.el);
+  fill(el, box);
+}
+
 async function recoveryBox(s, el) {
   const st = status();
   const title = h('h2', {}, 'Recovery code');
@@ -142,18 +168,14 @@ async function recoveryBox(s, el) {
   const now = await recoveryState(s, await loadState(s));
   const names = await people(s);
   const alone = names?.length === 1;
-  const act = (label, text, done) => h('button', { type: 'button', class: 'quiet', onclick: () => st.run(async (say) => {
+  const act = (label, run, done) => h('button', { type: 'button', class: 'quiet', onclick: () => st.run(async (say) => {
     say('Saving…');
-    if (text) {
-      const who = await people(s); // again: someone may have been added meanwhile
-      if (who?.length !== 1) throw new Error(who ? SHARED : 'GitHub did not say who can open the files repo. Try again later.');
-    }
-    await setRecovery(s, text ? await text() : null);
+    await run();
     await recoveryBox(s, el);
     el.querySelector('.note').textContent = done;
   }) }, label);
-  const on = (label) => act(label, () => s.recovery.make().then((c) => `This code opens your dropnest without the passphrase. Keep it to yourself.\n\n${c}\n`), 'Saved in your private files repo.');
-  const off = act('Turn it off', null, 'Turned off. The history of the files repo still holds the old code. If someone may have seen it, delete the token on GitHub and run setup again.');
+  const on = (label) => act(label, () => turnOn(s), 'Saved in your private files repo.');
+  const off = act('Turn it off', () => setRecovery(s, null), 'Turned off. The history of the files repo still holds the old code. If someone may have seen it, delete the token on GitHub and run setup again.');
   fill(el, title, st.el,
     now === 'off' ? [
       h('p', {}, 'Off. If you forget your passphrase, you need a new token. With a recovery code in your private files repo, logging in to GitHub is enough to get back in.'),

@@ -350,6 +350,7 @@ export function setupScreen(oldConfig) {
     fill(el,
       h('p', {}, 'The token is locked inside one small file. Put that file in the public site repo, next to index.html.'),
       placeConfig(done.config, () => list),
+      done.encrypted ? null : h('p', {}, h('strong', {}, 'Next: '), 'after your first unlock, turn on the recovery code. Then a GitHub login gets you back in if you ', done.config.passphraseKind === 'passkey' ? 'lose your passkey.' : 'forget your passphrase.'),
       h('h3', {}, 'Before you leave this page'),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'quiet', onclick: print }, 'Print a recovery sheet'),

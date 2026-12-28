@@ -59,7 +59,8 @@ a stronger setup, updating.
   devices, for quick unlock and for making new words when the old ones are forgotten. GitHub opens
   with the file filled in, so saving one is a press on "Commit changes".
 - Optional: a **recovery code** in your private files repo. If you forget your passphrase, log in to
-  GitHub, copy the code, and you are back in. Off until you turn it on under "Check my setup".
+  GitHub, copy the code, and you are back in. Off until you turn it on;
+  a reminder after unlocking offers it.
 - Optional: encrypt files and names before upload.
 - "Check my setup" tests the repo, the token and the site's files at any time.
 
