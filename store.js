@@ -501,6 +501,35 @@ export const markGot = (s, name, files) => save(s, 'downloaded from', name, (st)
   return news ? {} : null;
 });
 
+// ---- editing ----
+
+// Puts a new text in the place of a file, but only if the file is still the one that was opened.
+// Otherwise it fails with the kind "changed". asCopy saves it beside the file, under a new name.
+export async function saveEdit(s, file, bytes, asCopy = false) {
+  await loadState(s); // checks that the repo is still private
+  const fid = hex(rand(8));
+  const body = s.fileKey ? await sealBytes(s.fileKey, bytes, pieceLabel(fid, 0, 1)) : bytes;
+  const sha = await gitId(body);
+  if (await s.gh.putBlob(body) !== sha) throw new Error('The text did not arrive as it was sent. Nothing was saved. Try again.');
+  const hidden = s.fileKey ? `.dropnest/data/${hex(rand(16))}` : null;
+  let path = file.path;
+  await save(s, asCopy ? 'edited copy' : 'edit', file.path, (st) => {
+    const now = listDrops(st).flatMap((d) => d.files).find((f) => f.path === file.path);
+    if (!asCopy && (!now || !sameFile(now, file))) {
+      throw new GhError(now ? 'Another device changed this file while you were editing.' : 'Another device removed or renamed this file while you were editing.', 0, 'changed');
+    }
+    path = asCopy ? new Taken([...st.files.keys(), ...Object.keys(st.index.split)]).free(file.path) : file.path;
+    const at = hidden || path;
+    const del = asCopy ? [] : storedAt(st, path).filter((p) => p !== at);
+    delete st.index.split[path];
+    if (hidden) st.index.split[path] = { size: bytes.length, parts: [at], enc: true, fid };
+    const folder = path.slice(0, path.indexOf('/'));
+    st.index.drops[folder] ||= { created: new Date().toISOString(), keep: false, once: false, got: table() };
+    return { add: [{ path: at, sha, size: body.length }], del };
+  });
+  return path;
+}
+
 // ---- downloading ----
 
 // Fetches a file, checks every part against its Git id, and joins it.

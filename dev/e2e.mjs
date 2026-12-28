@@ -146,6 +146,10 @@ const openDrop = async (page, name) => { const b = page.getByRole('button', { na
 // ================================================================ setup
 const A = await computer();
 lastPage = A;
+const hide = (page, hidden) => page.evaluate((v) => {
+  Object.defineProperty(document, 'hidden', { value: v, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
 await part('setup and token checks', async () => {
   await A.goto(URL0);
   ok(await sees(A, 'Set up your nest'), 'no config file: setup is shown');
@@ -858,10 +862,6 @@ async function dropIt2(page, folder, files) {
 }
 
 await part('lock rules', async () => {
-  const hide = (page, hidden) => page.evaluate((v) => {
-    Object.defineProperty(document, 'hidden', { value: v, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, hidden);
   await unlock(A);
   await pickFiles(A, [F('kept.txt', 'k')]);
   await hide(A, true);
@@ -1227,6 +1227,20 @@ await part('file encryption', async () => {
   await openDrop(E, 'secret plans');
   const d2 = await download(E, () => btn(E, 'Download plan.txt').click());
   ok(d2.bytes.toString() === 'meet at noon', 'a new setup carries the file key over');
+  const pieces = paths().filter((p) => p.startsWith('.dropnest/data/')).length;
+  await btn(E, 'Preview plan.txt').click();
+  await btn(E, 'Edit').click();
+  await E.locator('#edit').fill('meet at midnight');
+  await btn(E, 'Save').click();
+  await sees(E, 'Saved "plan.txt"');
+  // This setup turned the list in the README on, so there, and only there, the name may be read.
+  const leaks = [...paths().filter((p) => /midnight|plan\.txt/.test(p + (p === 'README.md' ? '' : content(p).toString('latin1')))),
+    ...messages().filter((m) => /midnight|plan/.test(m)), ...(/midnight/.test(readme()) ? ['README text'] : [])];
+  ok(leaks.length === 0, 'an edited text stays encrypted', leaks.join());
+  const left = paths().filter((p) => p.startsWith('.dropnest/data/')).length;
+  ok(left === pieces, 'and the old piece goes', `${pieces} before, ${left} after`);
+  const d3 = await download(E, () => btn(E, 'Download plan.txt').click());
+  ok(d3.bytes.toString() === 'meet at midnight', 'and opens again');
   await btn(E, 'Check my setup').click();
   ok(await sees(E, 'Not possible with file encryption on') && !(await btn(E, 'Turn on the recovery code').isVisible()), 'with file encryption there is no recovery code');
   await dropIt(E, 'named', [F('n.txt', 'hush')]);
@@ -1654,6 +1668,97 @@ await part('cancelling and sorting', async () => {
   ok(await btn(C, 'Refresh').evaluate((b) => b.offsetHeight < 45), 'and no button breaks in two');
   await shot(C, '35-sort-phone');
   await C.context().close();
+});
+
+await part('editing a text', async () => {
+  fake.reset();
+  config = KEEP;
+  const T = await computer();
+  lastPage = T;
+  await unlock(T, plainPass);
+  await dropIt(T, 'notes', [F('todo.txt', 'milk\neggs'), F('win.csv', '\uFEFFa,b\r\n1,2\r\n'), F('mixed.txt', 'a\r\nb\nc'), F('big.txt', 'x'.repeat(1100000)), F('pic.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))]);
+  const open = async (page, name) => {
+    await view(page);
+    const b = page.getByRole('button', { name: `Preview ${name}` });
+    if (!(await b.isVisible())) await page.locator('.drop h2 button', { hasText: 'notes' }).click();
+    await b.click();
+  };
+  const edit = async (page, name) => { await open(page, name); await btn(page, 'Edit').click(); await page.locator('#edit').waitFor(); };
+  for (const n of ['mixed.txt', 'big.txt', 'pic.png']) {
+    await open(T, n);
+    await btn(T, 'Close preview').waitFor();
+    ok(!(await btn(T, 'Edit').isVisible()), `${n} is not offered for editing`);
+    await btn(T, 'Close preview').click();
+  }
+  await edit(T, 'todo.txt');
+  ok(await T.locator('#edit').inputValue() === 'milk\neggs', 'the text opens in a box');
+  await btn(T, 'Save').click();
+  ok(await sees(T, 'Nothing has changed yet'), 'an unchanged text is not saved again');
+  await T.locator('#edit').fill('milk\neggs\nbread ₹50');
+  await shot(T, '36-edit');
+  await btn(T, 'Save').click();
+  await sees(T, 'Saved "todo.txt"');
+  ok(content('notes/todo.txt').toString() === 'milk\neggs\nbread ₹50', 'an edited text is saved in place of the old one');
+  await edit(T, 'win.csv');
+  await T.locator('#edit').fill('a,b\n1,2\n3,4\n');
+  await btn(T, 'Save').click();
+  await sees(T, 'Saved "win.csv"');
+  ok(content('notes/win.csv').toString() === '\uFEFFa,b\r\n1,2\r\n3,4\r\n', 'Windows line endings and the mark in front stay');
+
+  // Two devices.
+  const U = await computer();
+  await unlock(U, plainPass);
+  await edit(T, 'todo.txt');
+  await edit(U, 'todo.txt');
+  await U.locator('#edit').fill('from the phone');
+  await btn(U, 'Save').click();
+  await sees(U, 'Saved "todo.txt"');
+  await T.locator('#edit').fill('from the PC');
+  await btn(T, 'Save').click();
+  ok(await sees(T, 'Nothing was overwritten') && content('notes/todo.txt').toString() === 'from the phone', 'a text that another device changed is not overwritten');
+  ok(await T.locator('#edit').inputValue() === 'from the PC', 'and what was typed is still there');
+  await btn(T, 'Save mine as a second file').click();
+  await sees(T, 'Saved as "todo_');
+  const second = paths().find((p) => /^notes\/todo_.+\.txt$/.test(p));
+  ok(second && content(second).toString() === 'from the PC' && content('notes/todo.txt').toString() === 'from the phone', 'both versions can be kept');
+
+  // Nothing typed is lost by accident.
+  await edit(T, 'todo.txt');
+  await T.locator('#edit').fill('half done');
+  await T.getByRole('tab', { name: /^Drop/ }).click();
+  await T.getByRole('tab', { name: /^View/ }).click();
+  await T.waitForTimeout(500);
+  ok(await T.locator('#edit').inputValue() === 'half done', 'looking at the other tab keeps the text');
+  await btn(T, 'Lock').click();
+  ok(await btn(T, 'Lock without saving?').isVisible(), 'Lock asks first when text is not saved');
+  await btn(T, 'Close').click();
+  await btn(T, 'Throw away my changes?').click();
+  ok(await btn(T, 'Refresh').isVisible() && content('notes/todo.txt').toString() === 'from the phone', 'changes can be thrown away');
+  // A lost answer must not look like another device's change.
+  await edit(T, 'todo.txt');
+  await T.locator('#edit').fill('sent once');
+  let cutOnce = true;
+  await T.route('**/git/refs/heads/**', async (r) => {
+    if (r.request().method() === 'PATCH' && cutOnce) { cutOnce = false; await r.fetch({ ignoreHTTPSErrors: true }).catch(() => {}); await r.abort(); } else await r.continue();
+  });
+  await btn(T, 'Save').click();
+  ok(await sees(T, 'Saved "todo.txt"') && content('notes/todo.txt').toString() === 'sent once', 'a save whose answer got lost counts as saved');
+  await T.unrouteAll();
+  await U.context().close();
+
+  // The locks.
+  const V = await computer();
+  await V.clock.install();
+  await unlock(V, plainPass);
+  await edit(V, 'todo.txt');
+  await V.locator('#edit').fill('still typing');
+  await hide(V, true);
+  await V.clock.runFor(150000);
+  ok(await V.locator('#edit').count() === 1, 'unsaved text keeps the page open for longer than 2 minutes in the background');
+  await V.clock.runFor(170000);
+  ok(await sees(V, 'Unlock your nest') && await V.locator('#edit').count() === 0, 'but not for longer than 5');
+  await V.context().close();
+  await T.context().close();
 });
 
 await part('the page for testing the real GitHub', async () => {

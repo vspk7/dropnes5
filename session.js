@@ -16,7 +16,8 @@ export const setOnLock = (fn) => { onLock = fn; };
 
 const staying = () => Date.now() < stay;
 // Another tab, another app or a phone's file chooser may hide the page for a short while.
-const hiddenTooLong = () => hiddenAt > 0 && Date.now() - hiddenAt >= S.HIDE_MS;
+// Text that was edited and not saved yet gets the longer time, the one for a page nobody touches.
+const hiddenTooLong = () => !session?.unsaved && hiddenAt > 0 && Date.now() - hiddenAt >= S.HIDE_MS;
 const lockHidden = () => lock(`Locked because the page was hidden for ${Math.round(S.HIDE_MS / 60000)} minutes.`);
 // Switches the automatic locks off for a while, or back on. Gives the end time, or 0.
 export function stayUnlocked(on, whenOver) {
@@ -90,5 +91,5 @@ export function watch() {
   addEventListener('pagehide', () => lock('Locked because the page was left.'));
   // The back button must not bring back an unlocked page.
   addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
-  addEventListener('beforeunload', (e) => { if (session && waiting()) e.preventDefault(); });
+  addEventListener('beforeunload', (e) => { if (session && (waiting() || session.unsaved)) e.preventDefault(); });
 }

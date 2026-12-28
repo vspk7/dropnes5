@@ -82,6 +82,8 @@ a stronger setup, updating.
 **Receiving**
 - Preview of pictures, PDF, video (MP4, WebM), sound and text. Search by name. Sort by date,
   name or size.
+- Edit a text file (notes, code, CSV) in the page: "Preview", then "Edit". If another device changed the
+  file meanwhile, nothing is overwritten. Git keeps the old version.
 - Download one file, the whole drop as a .zip, or "Download, then remove".
 - Shows whether a drop was picked up. Drops expire after 7 days unless you press "Keep". Nothing is
   removed without a click.
@@ -135,9 +137,10 @@ that were already downloaded cannot be taken back.
 | Largest file | 500 MiB (over 25 MiB it is stored in parts) |
 | Uploads in one drop | 300 |
 | Preview | Pictures and text up to 20 MiB; video, sound and PDF up to 200 MiB |
+| Editing | Text files up to 1 MiB |
 | Space in the files repo | GitHub advises under 1 GB. The page warns at 800 MB |
 | Lock after no use | 5 minutes |
-| Lock after switching to another tab or app | 2 minutes |
+| Lock after switching to another tab or app | 2 minutes (5 while edited text is not saved yet) |
 | Lock when the page is closed or left | At once |
 | "Stay unlocked" | Switches the automatic locks off for 15 minutes |
 

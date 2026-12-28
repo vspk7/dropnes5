@@ -26,6 +26,7 @@ export const S = {
   MAX_PREVIEW: 20 * MiB,    // pictures and text
   MAX_MEDIA: 200 * MiB,     // video, sound and PDF
   PREVIEW_CHARS: 100000,
+  MAX_EDIT: 1 * MiB,        // the largest text that can be edited in the page
   MAX_UNPACKED: 1024 * MiB,
   OWN_MIN: 16,
   REPO_WARN: 800 * MiB,     // GitHub advises less than 1 GB for a repo

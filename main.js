@@ -7,9 +7,9 @@ import { cleanFolder } from './names.js';
 import { mayBeLarge, sniff } from './preview.js';
 import { current, inUse, lock, stayUnlocked, work } from './session.js';
 import {
-  dropFiles, expired, fetchFile, historyRewritten, listDrops, loadState, markGot, newJob, recoveryState, removeExpired, removeFiles, setKeep, setRecovery, uploadsFor,
+  dropFiles, expired, fetchFile, historyRewritten, listDrops, loadState, markGot, newJob, recoveryState, removeExpired, removeFiles, saveEdit, setKeep, setRecovery, uploadsFor,
 } from './store.js';
-import { clock, count, fill, h, saveToDisk, size, twoPress, when } from './util.js';
+import { clock, count, fill, h, saveToDisk, size, twoPress, utf8, when } from './util.js';
 import { openZip, pack, squeezedShare } from './zip.js';
 
 const HISTORY = 'Git history still keeps a copy. For a true wipe, delete the whole files repo on GitHub.';
@@ -63,6 +63,13 @@ export function mainScreen(s) {
   const drop = dropPane(s);
   const view = viewPane(s, (n) => { tabs[1].textContent = n ? `View your files (${n})` : 'View your files'; });
   const setup = h('section', { class: 'sheet', hidden: true, 'aria-label': 'Check my setup' });
+  let warned = false;
+  const lockButton = h('button', { type: 'button', onclick: () => {
+    if (!s.unsaved || warned) { lock('You pressed Lock.'); return; }
+    warned = true;
+    lockButton.textContent = 'Lock without saving?';
+    setTimeout(() => { warned = false; lockButton.textContent = 'Lock'; }, 8000);
+  } }, 'Lock');
   const who = h('p', { class: 'small who' });
   const reminder = h('div'); // below the form, so that nothing jumps while the user is busy
   s.reminder = reminder;
@@ -121,7 +128,7 @@ export function mainScreen(s) {
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'quiet', onclick: check }, 'Check my setup'),
         stayButton,
-        h('button', { type: 'button', onclick: () => lock('You pressed Lock.') }, 'Lock'))),
+        lockButton)),
     stayNote,
     h('h1', { class: 'unseen' }, 'Your nest'),
     left && left.days <= 14 ? h('p', { class: 'warn' }, left.days > 0
@@ -493,11 +500,14 @@ function viewPane(s, setCount) {
   const late = h('div');
   const list = h('div', { class: 'drops' });
   const foot = h('p', { class: 'small' });
-  const el = h('section', { hidden: true },
+  const editor = h('div', { hidden: true });
+  const browse = h('div', {},
     h('div', { class: 'finder' }, h('label', { for: 'search' }, 'Search names'), search,
       h('button', { type: 'button', class: 'quiet', onclick: () => load() }, 'Refresh'),
       h('label', { for: 'order' }, 'Sort by'), order),
     st.el, top, late, list, foot);
+  // While a text is being edited it takes the place of the list, so that no reload can wipe it out.
+  const el = h('section', { hidden: true }, browse, editor);
 
   async function load(after) {
     const mine = ++round;
@@ -672,7 +682,7 @@ function viewPane(s, setCount) {
           : h('button', { type: 'button', class: 'link', 'aria-label': `Preview ${f.name}`, onclick: () => own.run(async (say) => {
             if (tooLarge(f.name, f.size)) { say(tooLarge(f.name, f.size)); return; }
             const b = await get(say);
-            await preview(area, b, f.name, say);
+            await preview(area, b, f.name, say, (text) => edit(d, f, b, text));
           }) }, 'Preview'),
         /\.txt$/i.test(f.name) && f.size < 200000 ? h('button', { type: 'button', class: 'link', 'aria-label': `Copy ${f.name}`, onclick: () => own.run(async (say) => copyText(await (await get(say)).text(), say)) }, 'Copy') : null,
         h('button', { type: 'button', class: 'link', 'aria-label': `Download ${f.name}`, onclick: () => own.run(async (say) => {
@@ -689,7 +699,55 @@ function viewPane(s, setCount) {
     return bytes > most ? `Too large to preview (over ${size(most)}). Download it instead.` : '';
   };
 
-  async function preview(area, blob, name, say) {
+  // Edits a text file. What the user sees is changed, everything else about the file stays: the kind
+  // of line endings, and the mark that some Windows programs put in front.
+  async function edit(d, f, blob, text) {
+    const first = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+    const mark = first[0] === 0xEF && first[1] === 0xBB && first[2] === 0xBF ? '\uFEFF' : '';
+    const windows = text.includes('\r\n');
+    const shown = text.replace(/\r\n/g, '\n');
+    const own = status();
+    const box = h('textarea', { id: 'edit', rows: 16, spellcheck: 'false', autocapitalize: 'none', oninput: () => { s.unsaved = box.value !== shown; calm(); } });
+    box.value = shown;
+    const after = h('div');
+    const bytes = () => utf8(mark + (windows ? box.value.replace(/\n/g, '\r\n') : box.value));
+    const close = () => { s.unsaved = false; fill(editor); editor.hidden = true; browse.hidden = false; };
+    const keep = (asCopy) => own.run(async (say) => {
+      const out = bytes();
+      if (out.length > S.MAX_EDIT) throw new Error(`The text is over ${size(S.MAX_EDIT)}. That is too large to edit here.`);
+      fill(after);
+      say('Saving…');
+      box.readOnly = true; // what is typed now would not be in what is saved
+      let path;
+      try { path = await saveEdit(s, f, out, asCopy); } catch (e) {
+        if (e.kind !== 'changed') throw e;
+        fill(after, h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => keep(true) }, 'Save mine as a second file')));
+        throw new Error(`${e.message} Nothing was overwritten.`);
+      } finally { box.readOnly = false; }
+      close();
+      opened.add(d.name);
+      await load(asCopy ? `Saved as "${path.slice(path.indexOf('/') + 1)}".` : `Saved "${f.name}". Git history keeps the old version.`);
+      (cards.get(d.name)?.toggle || search).focus();
+    });
+    let sure = false;
+    const leave = h('button', { type: 'button', class: 'quiet', onclick: () => {
+      if (!s.unsaved || sure) { close(); (cards.get(d.name)?.toggle || search).focus(); return; }
+      sure = true;
+      leave.textContent = 'Throw away my changes?';
+    } }, 'Close');
+    const calm = () => { sure = false; leave.textContent = 'Close'; };
+    browse.hidden = true;
+    editor.hidden = false;
+    fill(editor, h('section', { class: 'sheet' }, h('h2', {}, h('label', { for: 'edit' }, `Edit ${f.name}`)), box,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => (s.unsaved ? keep(false) : own.say('Nothing has changed yet.')) }, 'Save'), leave),
+      own.el, after,
+      h('p', { class: 'small' }, `Save before you walk away: after ${Math.round(S.IDLE_MS / 60000)} minutes without use the page locks, and text that is not saved is lost.`)));
+    box.focus();
+    box.setSelectionRange(0, 0);
+    box.scrollTop = 0;
+  }
+
+  async function preview(area, blob, name, say, onEdit) {
     // A large file is recognised by its first bytes alone; it is never read as text.
     const whole = blob.size <= S.MAX_PREVIEW;
     let kind = sniff(new Uint8Array(await (whole ? blob : blob.slice(0, 64)).arrayBuffer()), name);
@@ -700,7 +758,10 @@ function viewPane(s, setCount) {
     say('');
     if (kind.show === 'text') {
       const cut = kind.text.length > S.PREVIEW_CHARS;
-      fill(area, h('div', { class: 'row' }, h('button', { type: 'button', class: 'link', onclick: () => copyText(kind.text, say) }, 'Copy text'), close),
+      // A box in a page knows one kind of line ending. A file that mixes them would be changed all over.
+      const canEdit = onEdit && blob.size <= S.MAX_EDIT && !/\r(?!\n)/.test(kind.text) && !(/\r\n/.test(kind.text) && /(^|[^\r])\n/.test(kind.text));
+      fill(area, h('div', { class: 'row' }, canEdit ? h('button', { type: 'button', class: 'link', onclick: () => onEdit(kind.text) }, 'Edit') : null,
+        h('button', { type: 'button', class: 'link', onclick: () => copyText(kind.text, say) }, 'Copy text'), close),
         h('pre', { tabIndex: 0 }, kind.text.slice(0, S.PREVIEW_CHARS)),
         cut ? h('p', { class: 'small' }, `Only the first ${S.PREVIEW_CHARS.toLocaleString('en')} characters are shown.`) : null);
       return;
