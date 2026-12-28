@@ -3,6 +3,7 @@ import { route, show, wordmark } from './app.js';
 import { S } from './settings.js';
 import { checkReach, checkRepo, checkWrite, daysLeft, people, siteRepo, whyMissing } from './checks.js';
 import { makeGitHub } from './github.js';
+import { questions } from './help.js';
 import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, sealRecovery, tidy, usualRepo } from './lock.js';
 import { loadLists, pickWords, weaknesses } from './passphrase.js';
 import { importFileKey, listDrops, loadState, setRecovery } from './store.js';
@@ -393,7 +394,7 @@ export function setupScreen(oldConfig) {
     h('p', { class: 'lead' }, 'Send files to yourself, through a private repo of your own on GitHub. You do this once; after that you only unlock.'),
     oldConfig ? h('p', {}, 'Your dropped files stay where they are. ', h('button', { type: 'button', class: 'link', onclick: () => route() }, 'Back to unlock'))
       : h('p', {}, h('a', { href: '?demo=1' }, 'Try the demo first'), '. It needs no account and uploads nothing.'),
-    list));
+    list, questions()));
   for (const [i, s] of steps.entries()) {
     if (i < 4) s.el.querySelector('h2').after(h('button', { type: 'button', class: 'link back', onclick: () => open(i) }, 'Change'));
   }

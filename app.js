@@ -3,6 +3,7 @@ import { FakeGitHub } from './fake-github.js';
 import { makeGitHub } from './github.js';
 import { checkConfig, loadFrame, openConfig, openRecovery, openWithPasskey, passkeyPossible, passkeysOf, sealRecovery } from './lock.js';
 import { fetchConfig, fetchPasskeys } from './checks.js';
+import { questions } from './help.js';
 import { mainScreen } from './main.js';
 import { addPasskeyScreen, changeScreen, forgotScreen, shutOutScreen, way } from './passkey.js';
 import { begin, leave, setOnLock, watch } from './session.js';
@@ -154,7 +155,8 @@ function unlockScreen(config, why) {
         h('li', {}, 'Not for passwords or identity documents. GitHub can read the files unless file encryption was turned on at setup.'),
         h('li', {}, 'Do not use it on an employer\'s device or for an employer\'s files.')),
       h('p', {}, h('button', { type: 'button', class: 'link', onclick: () => setupScreen(config) }, 'Run setup again (new token)')),
-      h('p', { class: 'small' }, `Config last changed on ${when(config.changed || config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`))));
+      h('p', { class: 'small' }, `Config last changed on ${when(config.changed || config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`)),
+    questions()));
   if (!isKey) { if (!both) box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
 }
 

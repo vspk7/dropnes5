@@ -1,6 +1,7 @@
 // The unlocked page: "Drop your files" and "View your files".
 import { show, wordmark } from './app.js';
 import { S } from './settings.js';
+import { questions } from './help.js';
 import { way } from './passkey.js';
 import { checkAll, daysLeft, people } from './checks.js';
 import { cleanFolder } from './names.js';
@@ -136,7 +137,7 @@ export function mainScreen(s) {
       : `The token's end date (${left.date}) has passed.`) : null,
     fullRepo(s),
     h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'What do you want to do?' }, tabs),
-    panes, setup, reminder, who);
+    panes, setup, reminder, questions(), who);
   pick(0);
   if (!s.demo) remind(s, reminder).catch((e) => { if (e.kind === 'auth') lock(e.message); });
 

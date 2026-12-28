@@ -76,6 +76,11 @@ div.warn { margin-bottom: 1rem; }
 .ways .way { margin: 0; border-color: var(--faint); background: var(--back); }
 .unlock h2 { font-size: 1.05rem; }
 .unlock .limits { margin-top: .4rem; }
+.faq { margin: 1rem 0; }
+.faq summary { padding: .4rem 0; cursor: pointer; }
+.faq details { border-top: 1px solid var(--faint); }
+.faq details summary { color: var(--act); }
+.faq p { max-width: 42rem; }
 
 /* setup */
 .steps { list-style: none; counter-reset: step; margin: 1.5rem 0 0; padding: 0; }

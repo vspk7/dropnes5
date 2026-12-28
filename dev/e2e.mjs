@@ -1810,6 +1810,33 @@ await part('a setup from before the new name', async () => {
   config = KEEP;
 });
 
+await part('questions and answers', async () => {
+  fake.reset();
+  config = null;
+  const Q = await computer({ viewport: { width: 320, height: 640 } });
+  lastPage = Q;
+  const block = Q.getByText('Questions and answers', { exact: true });
+  const one = Q.getByText('How do I change my passphrase?');
+  await Q.goto(URL0);
+  await block.waitFor();
+  ok(!await one.isVisible(), 'in setup the questions are closed at first');
+  await block.click(); await one.click();
+  ok(await sees(Q, 'Your token, passkeys, recovery code and files stay as they are.'), 'and open with a click');
+  config = KEEP;
+  await Q.goto(URL0);
+  await Q.getByLabel('Passphrase', { exact: true }).fill('half typed');
+  await block.click(); await one.click();
+  ok(await Q.getByLabel('Passphrase', { exact: true }).inputValue() === 'half typed', 'on the unlock screen they do not disturb what was typed');
+  ok(await Q.locator('.faq details').evaluateAll((all) => { all.forEach((d) => { d.open = true; }); return all.length > 9 && document.documentElement.scrollWidth <= 320; }), 'all answers fit a small phone');
+  await shot(Q, '37-questions-unlock');
+  await unlock(Q, plainPass);
+  await Q.locator('#folder').fill('my drop');
+  await block.click(); await one.click();
+  ok(await Q.locator('#folder').inputValue() === 'my drop', 'and they open beside a drop that is being prepared');
+  await shot(Q, '38-questions-main');
+  await Q.context().close();
+});
+
 await part('the page for testing the real GitHub', async () => {
   fake.reset();
   const T = await computer();

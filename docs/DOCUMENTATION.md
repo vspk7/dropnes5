@@ -267,6 +267,7 @@ The project has about 3,400 lines of plain JavaScript, no framework and no build
 | `setup.js` | The five setup steps, and saving a file on the site through GitHub |
 | `main.js` | The main screen: drop, view, preview, edit, "Check my setup" |
 | `passkey.js` | Adding a passkey, forgotten and changed words, shutting others out |
+| `help.js` | The "Questions and answers" block on the page |
 | `lock.js` | All locking and unlocking: passphrase, passkeys, recovery code |
 | `kdf-frame.html`, `kdf-frame.js` | The sealed frame that runs Argon2id |
 | `passphrase.js` | Six random words, and the check of a passphrase you made up |
@@ -302,7 +303,7 @@ The project was called dropnest until December 2026. The old name stays in `drop
 
 ## Testing and publishing changes
 
-On 29 December 2026 all 337 browser checks and 12 unit tests passed. They run against a pretend GitHub, so they do not prove how the real one behaves.
+On 29 December 2026 all 342 browser checks and 12 unit tests passed. They run against a pretend GitHub, so they do not prove how the real one behaves.
 
 | Command | What it does |
 | --- | --- |
@@ -332,6 +333,8 @@ git push
 GitHub runs `.github/workflows/test.yml` at every push. It checks the hashes first, then the unit tests, then the browser checks. Pages publishes the site even when a test fails, so look at the tick.
 
 ## Frequently asked questions
+
+The page itself shows a shorter version under "Questions and answers".
 
 ### How do I change my passphrase?
 

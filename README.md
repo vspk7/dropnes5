@@ -100,6 +100,7 @@ a stronger setup, updating.
 - Optional: encrypt files and their names before upload, so that GitHub cannot read them.
 - "Check my setup" tests the repo, the token and the site's files at any time. There you also change
   your passphrase, turn the recovery code on or off, and shut others out.
+- "Questions and answers" on the page itself, before and after unlocking.
 - Works in light and dark mode, and on small phone screens.
 
 ## Getting in, and getting back in
