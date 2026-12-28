@@ -1,15 +1,24 @@
-<img src="logo.svg" alt="" width="96">
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+    <img src="docs/logo.webp" alt="dropnest" width="480">
+  </picture>
+</h1>
 
-# dropnest
+<p align="center"><strong>Send files to yourself, through your own private GitHub repo.</strong><br>
+No server. No app to install. No account other than GitHub.</p>
 
-Send a file to yourself. Open your own page on one computer, drop files; open the same page on
-another computer, type your passphrase, download them.
+Open your own page on one computer and drop files. Open the same page on your phone or another
+computer, unlock it, and download them. The page runs in your browser and talks straight to GitHub.
 
-There is no server. The page runs in your browser and talks straight to GitHub. Your files go
-into **your own private GitHub repo**.
+**Status: new.** It passes its automated tests against a pretend GitHub. Only parts of it were tried on
+the real one (see [Tested on the real GitHub](#tested-on-the-real-github)), so treat it as a trial.
 
-**Status: new. It passes its automated tests against a pretend GitHub. Little of it was tried on the
-real one yet (see "Tested on the real GitHub" below), so treat it as a trial.**
+**Contents:** [Who should not use it](#who-should-not-use-it) ·
+[Set it up](#set-it-up) · [Every day](#every-day) · [What it does](#what-it-does) ·
+[Getting in](#getting-in-and-getting-back-in) · [Sharing](#if-someone-else-had-access) ·
+[Limits](#limits) · [Full repo](#when-the-files-repo-gets-full) ·
+[How it works](#how-it-works) · [Check it yourself](#check-it-yourself)
 
 ## Who should not use it
 
@@ -22,8 +31,8 @@ The full list of limits is in [SECURITY.md](SECURITY.md). Please read it before 
 
 ## Set it up
 
-You need a GitHub account with two-step login turned on. You make two repos: a public one for the
-page, and a private one for the files.
+You need a GitHub account with two-step login turned on. You make two repos: a **public** one for the
+page, and a **private** one for the files.
 
 1. **Put the page on GitHub.** Make a new **public** repo, for example `dropnest`. In it choose
    "Add file", "Upload files", and drag in everything in this folder, sub-folders included.
@@ -31,47 +40,105 @@ page, and a private one for the files.
    arrived too; without it the page cannot unlock. If you use Git instead: your commits show your
    e-mail address in public, unless you set GitHub's no-reply address first.
 2. **Turn on Pages.** In that repo: Settings, Pages. Source "Deploy from a branch", branch
-   `main`, folder `/ (root)`, Save. (If you pushed with Git, the branch may be called `master`.) Tick "Enforce HTTPS". After a minute or two the page is at
-   `https://YOUR-NAME.github.io/dropnest/`.
-3. **Open the page.** It walks you through the rest: the private repo, the token, your
-   passphrase, and one small file (`dropnest-config.json`) to add to the public repo. GitHub opens
-   with that file filled in, and you press "Commit changes".
+   `main`, folder `/ (root)`, Save. (If you pushed with Git, the branch may be called `master`.) Tick
+   "Enforce HTTPS". After a minute or two the page is at `https://YOUR-NAME.github.io/dropnest/`.
+3. **Open the page.** It walks you through five steps:
+   1. Make sure this site is yours.
+   2. Make a private repo for the files, for example `dropnest-files`.
+   3. Make a token for that repo only, with "Contents: Read and write".
+   4. Choose your lock: six random words, words of your own, or a passkey. Here you can also turn on
+      file encryption. The recovery code is ticked already.
+   5. Save one small file, `dropnest-config.json`, on your site. GitHub opens with the file filled in,
+      and you press "Commit changes".
+4. **Unlock**, and add a passkey on your own devices if you like.
 
 Want to look first? Add `?demo=1` to the address. The demo needs no account and uploads nothing.
 
 More help is in [docs/GUIDES.md](docs/GUIDES.md): a new token, a lost passphrase, a true wipe,
 a stronger setup, updating.
 
+## Every day
+
+1. Open your page and unlock it, with your passkey or your six words.
+2. **Drop your files:** choose files or a folder, drag them in, paste a picture, or type text. Give the
+   drop a name if you want, and press "Drop".
+3. On the other device, open **View your files**, open the drop, and download.
+4. Delete the drop when you have it.
+
 ## What it does
 
+**Sending**
 - Files, whole folders, pasted pictures, text and links. Each drop is one folder and one commit.
-- Drops expire after 7 days unless you press "Keep". Nothing is removed without a click.
-- Shows whether a drop was picked up. Search by name. Preview of pictures, PDF, video (MP4, WebM), sound
-  and text.
-- Sends three small files at a time. If GitHub asks for a pause or the internet drops, it waits and
-  goes on by itself, as long as the page stays open.
-- "Download, then remove". Pause and continue.
-- "Compress into one .zip" before sending, if you want to, with an undo. Nothing is compressed unless you
-  press it. The size limit counts after compressing.
+- The chosen files are listed before you send, and each can be removed again.
+- "Compress into one .zip", if you want to, with an undo. Text, code and data shrink well; photos,
+  videos and most PDFs do not. The size limit counts after compressing.
+- Three small files go up at a time. Pause and continue. If GitHub asks for a pause or the internet
+  drops, it waits and goes on by itself, as long as the page stays open.
 - File names that Windows cannot hold are cleaned: `a:b` becomes `a-b`. A `.git` folder is left out.
-- Three locks: six random words (recommended), a passphrase of your own that passes a strength
-  check, or a passkey. Passkeys can also be **added beside the passphrase**, one for each of your
-  devices, for quick unlock and for making new words when the old ones are forgotten. GitHub opens
-  with the file filled in, so saving one is a press on "Commit changes".
-- Optional: a **recovery code** in your private files repo. If you forget your passphrase, log in to
-  GitHub, copy the code, and you are back in. Off until you turn it on;
-  a reminder after unlocking offers it.
-- Optional: encrypt files and names before upload.
-- "Check my setup" tests the repo, the token and the site's files at any time.
+
+**Receiving**
+- Preview of pictures, PDF, video (MP4, WebM), sound and text. Search by name.
+- Download one file, the whole drop as a .zip, or "Download, then remove".
+- Shows whether a drop was picked up. Drops expire after 7 days unless you press "Keep". Nothing is
+  removed without a click.
+
+**Safety**
+- Unlock with six words, a passphrase of your own, or a passkey, with one passkey for each device.
+- Get back in with a recovery code if you forget your words. No new token is needed.
+- Optional: encrypt files and their names before upload, so that GitHub cannot read them.
+- "Check my setup" tests the repo, the token and the site's files at any time. There you also change
+  your passphrase, turn the recovery code on or off, and shut others out.
+- Works in light and dark mode, and on small phone screens.
+
+## Getting in, and getting back in
+
+| You want to | Do this | New token? |
+|---|---|---|
+| Unlock fast on your own device | "Add a passkey on this device" on the unlock screen | No |
+| Get back in with forgotten words | "Forgot your passphrase?", then your passkey or your recovery code | No |
+| Change your words | "Check my setup", "Change my passphrase" | No |
+| Shut someone out | "Check my setup", "Shut everyone else out" | Yes |
+| Go on when the token has ended | "Forgot your passphrase?", "Start again with a new token" | Yes |
+
+**The recovery code** is one long line of text that holds your token, locked, together with its own key.
+Setup saves it by itself in your private files repo, as `.dropnest/recovery.txt`, unless you untick it.
+If you forget your words, log in to GitHub, copy it, paste it on the page, and get new words. Whoever can
+open your GitHub account can use it too, so keep two-step login on. There is none with file encryption, or
+when other people can open the files repo.
+
+**Passkeys** are saved as small files on your site (`dropnest-passkey-1.json`, `-2` and so on, up to 8).
+GitHub opens with the file filled in. A passkey works only at the web address where it was made. On a
+device without one, cancel the question and use your words.
+
+**With file encryption on**, lost words and no passkey mean that the files are lost for good.
+
+## If someone else had access
+
+Everything that opens dropnest holds the token: your words, your passkeys and the recovery code. So one
+step ends all of them at once:
+
+1. If you shared the files repo, remove that person on GitHub (Settings, Collaborators).
+2. In dropnest: "Check my setup", "Shut everyone else out", and make a new token.
+3. **Delete the old token on GitHub.** At that moment every old copy stops working.
+
+Removing the person alone is not enough: a copied recovery code works until its token is deleted. Files
+that were already downloaded cannot be taken back.
+
+## Limits
 
 | Limit | Value |
 |---|---|
 | Largest file | 500 MiB (over 25 MiB it is stored in parts) |
 | Uploads in one drop | 300 |
+| Preview | Pictures and text up to 20 MiB; video, sound and PDF up to 200 MiB |
 | Space in the files repo | GitHub advises under 1 GB. The page warns at 800 MB |
-| Lock after no use | 5 minutes, or 2 minutes after you switch to another tab or app. Leaving or closing the page locks at once. A running upload finishes first. "Stay unlocked" switches this off for 15 minutes |
+| Lock after no use | 5 minutes |
+| Lock after switching to another tab or app | 2 minutes |
+| Lock when the page is closed or left | At once |
+| "Stay unlocked" | Switches the automatic locks off for 15 minutes |
 
-The size limits are careful guesses. They were not measured on the real GitHub yet.
+A running upload finishes before the page locks. The size limits are careful guesses. They were not
+measured on the real GitHub yet.
 
 ## When the files repo gets full
 
@@ -84,23 +151,33 @@ View your files shows the size at the bottom. To free the space, move to a fresh
    dropnest until step 4 is done.
 3. Make a new, empty, **private** repo named `dropnest-files`.
 4. Edit your token (Settings, Developer settings, Personal access tokens, Fine-grained tokens) and
-   pick only the new repo. Then unlock dropnest. The passphrase stays the same.
+   pick only the new repo. Then unlock dropnest. The passphrase stays the same. Turn the recovery code
+   on again, because it was in the old repo.
 5. Drop the files you want to keep again. When you are sure nothing is missing, delete
    `dropnest-files-old`. Only this frees the space, and **it cannot be undone**.
 
 If step 4 gives an error, run setup again. dropnest is for passing files on, not for storing them.
 
-## How the lock works
+## How it works
 
-The page needs a GitHub token for your files repo. At setup it locks that token with your
-passphrase (Argon2id, then AES-256-GCM) and puts the result in `dropnest-config.json`, which is
-public. On any computer the page fetches that file, your passphrase opens it, and the token stays
-in memory until the page locks. Because the locked file is public, **your passphrase is the only
-protection**. That is why the page prefers to pick it for you.
+| | Where it is | Who can see it |
+|---|---|---|
+| The page | Your public site repo | Everyone |
+| `dropnest-config.json` and the passkey files: your token, **locked** | Your public site repo | Everyone, but only your words or your passkey open them |
+| Your files, and the recovery code | Your private files repo | You, people you add, and GitHub |
+| The unlocked token | The memory of the open page | Nobody else. It is gone when the page locks |
+
+At setup the page locks a GitHub token with your passphrase (Argon2id, then AES-256-GCM). On any computer
+the page fetches the locked file, your passphrase opens it, and the page talks to GitHub with the token.
+Because the locked file is public, anyone can try guesses against it without limit, so **your passphrase
+must be strong**. That is why the page prefers to pick it for you.
+
+The token reaches only the files repo, never the site. So a stolen token cannot change the page itself.
+That is also why you press "Commit changes" yourself for the few files that belong on the site.
 
 ## Check it yourself
 
-No framework and no build step: the files you read are the files that run. About 3,000 lines of
+No framework and no build step: the files you read are the files that run. About 3,400 lines of
 JavaScript, plus one frozen library in `vendor/`.
 
 - `SHA256SUMS` lists a hash of every file the site loads.
@@ -114,13 +191,16 @@ JavaScript, plus one frozen library in `vendor/`.
 
 ### Tested on the real GitHub
 
-2026-12-25: one person set it up on GitHub Pages from a Windows computer. The token check, the first
-save into an empty private repo and the config file worked. Moving to a fresh repo, conflicts between
-two devices and large files were not tried.
+By one person, from a Windows computer and a phone, on GitHub Pages:
 
-### Never tried
+- 2026-12-25: the token check, the first save into an empty private repo, the config file, and dropping
+  a PDF.
+- 2026-12-28: making a passkey, and saving its file on GitHub from the filled-in page.
 
-A phone, Firefox, Safari, a screen reader, a real passkey, a real file over 25 MiB.
+### Not tried on the real GitHub yet
+
+The recovery code, changing the passphrase, shutting others out, a file over 25 MiB, moving to a fresh
+repo, conflicts between two devices. Also Firefox, Safari and a screen reader.
 
 ### Not built
 

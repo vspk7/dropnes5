@@ -28,14 +28,19 @@ export function stayUnlocked(on, whenOver) {
 
 export function begin(s) { session = s; stay = 0; busy = 0; lastUse = Date.now(); }
 
+// Lets go of everything, and leaves the screen to the caller.
+export function leave() {
+  if (!session) return;
+  session.gh.stop(); // cancels requests on their way
+  session.fileKey = null;
+  session.recovery = session.change = null;
+  session = null;
+  stay = 0;
+}
 export function lock(why = '') {
   if (!session) return;
   const demo = session.demo;
-  session.gh.stop(); // cancels requests on their way
-  session.fileKey = null;
-  session.recovery = null;
-  session = null;
-  stay = 0;
+  leave();
   onLock(why, demo);
 }
 

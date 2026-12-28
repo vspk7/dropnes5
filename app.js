@@ -4,8 +4,8 @@ import { makeGitHub } from './github.js';
 import { checkConfig, loadFrame, openConfig, openRecovery, openWithPasskey, passkeyPossible, passkeysOf, sealRecovery } from './lock.js';
 import { fetchConfig, fetchPasskeys } from './checks.js';
 import { mainScreen } from './main.js';
-import { addPasskeyScreen, forgotScreen, way } from './passkey.js';
-import { begin, setOnLock, watch } from './session.js';
+import { addPasskeyScreen, changeScreen, forgotScreen, shutOutScreen, way } from './passkey.js';
+import { begin, leave, setOnLock, watch } from './session.js';
 import { setupScreen } from './setup.js';
 import { checkPrivate, dropFiles, importFileKey, newJob } from './store.js';
 import { fill, h, unb64, utf8, when } from './util.js';
@@ -84,6 +84,8 @@ export async function makeSession(secret, config) {
       fits: (text) => openRecovery(text).then((x) => x.token === secret.token, () => false),
     },
   };
+  // Both leave the unlocked page: what follows takes longer than the page may stay open.
+  s.change = { words: () => { leave(); changeScreen(config, secret); }, token: () => { leave(); shutOutScreen(config); } };
   try { await checkPrivate(s); } catch (e) { s.gh.stop(); throw e; }
   return s;
 }
@@ -152,7 +154,7 @@ function unlockScreen(config, why) {
         h('li', {}, 'Not for passwords or identity documents. GitHub can read the files unless file encryption was turned on at setup.'),
         h('li', {}, 'Do not use it on an employer\'s device or for an employer\'s files.')),
       h('p', {}, h('button', { type: 'button', class: 'link', onclick: () => setupScreen(config) }, 'Run setup again (new token)')),
-      h('p', { class: 'small' }, `Config last changed on ${when(config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`))));
+      h('p', { class: 'small' }, `Config last changed on ${when(config.changed || config.created)}. If you ran setup again a moment ago and this is older, wait 10 minutes and reload.`))));
   if (!isKey) { if (!both) box.focus(); loadFrame().catch(() => {}); } // a head start; a real failure shows at unlock
 }
 

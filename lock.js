@@ -126,15 +126,19 @@ function bound(c) {
   const head = ['dropnest', c.v, c.setupId, c.created, c.passphraseKind];
   return utf8((c.passphraseKind === 'passkey'
     ? [...head, c.passkey.credId, c.passkey.salt]
-    : [...head, c.kdf.m, c.kdf.t, c.kdf.p, c.kdf.salt]).join('|'));
+    : [...head, c.kdf.m, c.kdf.t, c.kdf.p, c.kdf.salt, ...(c.changed ? [c.changed] : [])]).join('|'));
 }
 
 const aesKey = (raw, use) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [use]);
 
 // secret: { token, owner, repo, expires, fileKey?, readmeList? }
 // how: { kind: 'generated' | 'own', passphrase } or { kind: 'passkey', passkey, secret }
-export async function sealConfig(secret, how, onProgress) {
-  const c = { v: 1, setupId: hex(rand(8)), created: new Date().toISOString(), passphraseKind: how.kind };
+// old: the config file whose words are being changed. The passkeys are bound to its id and date, so
+// both stay and the passkeys keep working.
+export async function sealConfig(secret, how, onProgress, old) {
+  const now = new Date().toISOString();
+  const c = { v: 1, setupId: old?.setupId || hex(rand(8)), created: old?.created || now, passphraseKind: how.kind };
+  if (old) c.changed = now;
   let raw;
   if (how.kind === 'passkey') {
     c.passkey = how.passkey;
@@ -201,7 +205,7 @@ export async function openWithPasskey(c) {
 // ---- the recovery code ----
 // The same secret once more, together with its own random key, as one line of text. So the text is
 // worth as much as the token: whoever reads it is in. It is kept only in the private files repo,
-// only if the user turns it on, and never when files are encrypted.
+// and never when files are encrypted. Deleting the token on GitHub makes every copy of it useless.
 
 const CODE = 'dropnest-recovery-1.';
 const RECOVERY = utf8('dropnest-recovery|1');
@@ -227,6 +231,7 @@ export function checkConfig(c) {
     if (typeof c.passkey?.credId !== 'string' || typeof c.passkey?.salt !== 'string') fail(BAD_FILE);
   } else if (c.passphraseKind === 'generated' || c.passphraseKind === 'own') checkKdf(c.kdf);
   else fail(BAD_FILE);
+  if (c.changed !== undefined && typeof c.changed !== 'string') fail(BAD_FILE);
   // A damaged passkey part must not keep the passphrase from working.
   if (c.backup && !goodPasskey(c.backup)) delete c.backup;
   return c;

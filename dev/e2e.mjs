@@ -213,7 +213,15 @@ await part('setup and token checks', async () => {
   await A.getByRole('radio', { name: /Generate a passphrase/ }).check();
   await btn(A, 'Give me another').click();
   await generated(A);
+  await A.getByLabel('Save a recovery code').uncheck();
+  ok(await sees(A, 'Without it you have to make a new token'), 'leaving the recovery code off gives a warning');
+  await A.getByLabel('Save a recovery code').check();
+  await A.getByLabel('Encrypt files and their names').check();
+  ok(await A.getByLabel('Save a recovery code').count() === 0, 'with encryption it is not offered');
+  await A.getByLabel('Encrypt files and their names').uncheck();
+  await shot(A, '30-setup-recovery');
   const d = await finishSetup(A);
+  ok(await sees(A, 'saved in your private files repo') && paths().includes('.dropnest/recovery.txt'), 'setup saves the recovery code by itself');
   ok(d.name === 'dropnest-config.json', 'the config file has the right name');
   const c = JSON.parse(config);
   ok(!config.includes('github_pat') && !config.includes(who.repo) && !config.includes(who.owner), 'the config file shows neither token nor repo name');
@@ -1351,7 +1359,7 @@ await part('words and a passkey together', async () => {
   ok(await sees(K, 'Set up again'), 'starting again leads to setup');
   await K.goto(URL0);
   await forgot(K, /^Use my passkey/);
-  ok(await sees(K, 'If someone may have seen it'), 'it says when this is not enough');
+  ok(await sees(K, 'If someone may have seen the old words'), 'it says when this is not enough');
   await btn(K, 'Confirm with your passkey').click();
   await K.locator('.words').waitFor();
   await shot(K, '19-new-words');
@@ -1377,6 +1385,34 @@ await part('words and a passkey together', async () => {
   await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
   ok(true, 'and the same passkey still opens it');
   await btn(K, 'Lock').click();
+
+  // Changing the words from inside keeps the passkeys, also those in files of their own.
+  config = KEEP;
+  keyFiles = { 'dropnest-passkey-1.json': file1 };
+  await unlock(K, plainPass);
+  await btn(K, 'Check my setup').click();
+  await K.getByRole('button', { name: /^Change my passphrase/ }).click();
+  await K.locator('.words').waitFor();
+  await shot(K, '32-change');
+  const newer = await K.locator('.words').textContent();
+  await K.locator('#again').fill(newer);
+  await btn(K, 'Lock with these words').click();
+  await btn(K, 'Is it in place?').waitFor({ timeout: 40000 });
+  config = await take();
+  ok(JSON.parse(config).setupId === JSON.parse(KEEP).setupId && JSON.parse(config).changed, 'the changed file still belongs to the same setup');
+  await unlock(K, newer);
+  await btn(K, 'Check my setup').click();
+  ok(await sees(K, 'Config file belongs to this setup: passed'), 'the words can be changed without a new token');
+  await btn(K, 'Lock').click();
+  await btn(K, 'Unlock with your passkey').click();
+  await K.getByRole('tab', { name: 'Drop your files' }).waitFor();
+  ok(true, 'and the passkeys keep working');
+  await btn(K, 'Lock').click();
+  { const x = JSON.parse(config); x.changed = '2020-01-01T00:00:00.000Z'; const good = config; config = JSON.stringify(x);
+    await K.goto(URL0); await K.locator('#pass').fill(newer); await btn(K, 'Unlock').click();
+    ok(await sees(K, 'Wrong passphrase'), 'an edited date is noticed'); config = good; }
+  keyFiles = {};
+  config = withKey;
 
   tweak = { IDLE_MS: 1500 };
   await K.goto(URL0);
@@ -1494,6 +1530,41 @@ await part('the recovery code', async () => {
   await N.getByLabel('Recovery code').fill(oldCode);
   await btn(N, 'Open with this code').click();
   ok(await sees(N, 'has ended or was deleted'), 'a code with a dead token says what to do');
+
+  // A friend copied the code. A new token ends his copy.
+  const copied = read(RECOVERY);
+  await unlock(N, fresh);
+  await btn(N, 'Check my setup').click();
+  await N.getByRole('button', { name: /^Shut everyone else out/ }).click();
+  await sees(N, 'Delete the old token on GitHub');
+  await shot(N, '31-shut-out');
+  await btn(N, 'Make a new token').click();
+  const before = fake.token;
+  fake.token = 'github_pat_brandnew';
+  await btn(N, 'This is my site').click();
+  await N.getByLabel('Owner (your').fill(who.owner);
+  await N.getByLabel('Name of the files repo').fill(who.repo);
+  await btn(N, 'Next').click();
+  await N.getByLabel('Token', { exact: true }).fill(fake.token);
+  await btn(N, 'Check the token').click();
+  await N.locator('.words').waitFor();
+  const keepPass = PASS;
+  await generated(N);
+  await finishSetup(N);
+  const now = PASS;
+  PASS = keepPass;
+  ok(read(RECOVERY) !== copied, 'a new setup saves a new recovery code');
+  await unlock(R, now);
+  await view(R);
+  ok(await sees(R, 'before'), 'the owner has all files after that');
+  for (const [text2, works] of [[copied, false], [read(RECOVERY), true]]) {
+    await N.goto(URL0);
+    await forgot(N, /^Use my recovery code/);
+    await N.getByLabel('Recovery code').fill(text2);
+    await btn(N, 'Open with this code').click();
+    ok(await sees(N, works ? 'The code works' : 'has ended or was deleted'), works ? 'the new code works' : 'the copied code is dead');
+  }
+  fake.token = before;
   await R.context().close();
   await N.context().close();
   config = KEEP;

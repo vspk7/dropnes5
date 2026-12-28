@@ -458,9 +458,9 @@ export const removeExpired = (s, drops) => save(s, 'expired', count(drops.length
 });
 
 // The recovery code. Its text comes from lock.js; null takes the file away (Git's history keeps it).
-export async function setRecovery(s, text) {
-  if (text === null) { await save(s, 'recovery code', 'off', (st) => (st.files.has(RECOVERY) ? { del: [RECOVERY] } : null)); return; }
-  const bytes = utf8(text);
+export async function setRecovery(s, code) {
+  if (code === null) { await save(s, 'recovery code', 'off', (st) => (st.files.has(RECOVERY) ? { del: [RECOVERY] } : null)); return; }
+  const bytes = utf8(`This code opens your dropnest without the passphrase. Keep it to yourself.\n\n${code}\n`);
   await loadState(s); // checks that the repo is still private
   const sha = await s.gh.putBlob(bytes);
   await save(s, 'recovery code', 'on', () => ({ add: [{ path: RECOVERY, sha, size: bytes.length }] }));

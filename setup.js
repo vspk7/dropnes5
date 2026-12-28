@@ -1,11 +1,11 @@
 // Setup, once: a private repo, a token, a lock, and one file to add to the site.
 import { route, show, wordmark } from './app.js';
 import { S } from './settings.js';
-import { checkReach, checkRepo, checkWrite, daysLeft, siteRepo, whyMissing } from './checks.js';
+import { checkReach, checkRepo, checkWrite, daysLeft, people, siteRepo, whyMissing } from './checks.js';
 import { makeGitHub } from './github.js';
-import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, tidy } from './lock.js';
+import { loadFrame, makePasskey, openConfig, passkeyPossible, sealConfig, sealRecovery, tidy } from './lock.js';
 import { loadLists, pickWords, weaknesses } from './passphrase.js';
-import { importFileKey, listDrops, loadState } from './store.js';
+import { importFileKey, listDrops, loadState, setRecovery } from './store.js';
 import { b64, day, count, fill, h, rand, saveToDisk, unb64 } from './util.js';
 
 export const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
@@ -276,7 +276,28 @@ export function setupScreen(oldConfig) {
     const encArea = h('div');
     const oldFile = h('input', { type: 'file', id: 'oldfile', accept: '.json,application/json' });
     const oldPass = input('oldpass', { type: 'password' });
+    const recBox = h('input', { type: 'checkbox', id: 'recovery', checked: true, onchange: drawEnc });
+    const recArea = h('div');
+    // Saves the code, or takes away the one of an older token. A failure must not stop the setup.
+    async function recovery(secret, say) {
+      if (secret.fileKey) return 'encrypted';
+      const s = { gh: done.gh, fileKey: null };
+      try {
+        if (!recBox.checked) { await setRecovery(s, null); return 'off'; }
+        const who = await people(s);
+        if (who?.length !== 1) { if (who) await setRecovery(s, null); return who ? 'shared' : 'failed'; }
+        say('Saving the recovery code…');
+        await setRecovery(s, await sealRecovery(secret));
+        return 'on';
+      } catch { return 'failed'; }
+    }
     function drawEnc() {
+      fill(recArea, encBox.checked
+        ? h('p', { class: 'small' }, 'With file encryption there is no recovery code: GitHub could read it, and with it your files. Keep your passphrase safe.')
+        : h('fieldset', { class: 'pick' }, h('legend', {}, 'If you forget it'),
+          h('label', {}, recBox, h('span', {}, h('strong', {}, 'Save a recovery code in my private files repo'),
+            h('span', { class: 'small' }, 'Then a GitHub login gets you back in, without a new token. Whoever can open your GitHub account can use it too.'))),
+          recBox.checked ? null : h('p', { class: 'warn' }, 'Without it you have to make a new token if you forget your words. Leave it off only if other people use your GitHub account.')));
       fill(encArea, encBox.checked ? [
         h('p', { class: 'warn' }, 'The cost: the files cannot be read on GitHub itself, and if you lose the passphrase or passkey, the files are lost for good.'),
         done.plain ? h('p', { class: 'warn' }, `This repo already holds ${count(done.plain, 'file')} without encryption. They stay readable for GitHub. Only new drops are encrypted.`) : null,
@@ -308,7 +329,7 @@ export function setupScreen(oldConfig) {
       h('fieldset', { class: 'pick' }, h('legend', {}, 'Encrypt the files too? (optional)'),
         h('label', {}, encBox, h('span', {}, h('strong', {}, 'Encrypt files and their names before upload'),
           h('span', { class: 'small' }, 'Off: you can open your files on GitHub, and so can GitHub. On: only this page can read them.')))),
-      encArea,
+      encArea, recArea,
       action('Lock the token', async (say) => {
         let how;
         if (kind === 'generated') {
@@ -328,6 +349,7 @@ export function setupScreen(oldConfig) {
         const config = await sealConfig(secret, how, (p) => say(`Locking… ${Math.round(p * 100)}%`));
         // Prove that it opens before anyone relies on it.
         if (kind !== 'passkey') { say('Testing the lock…'); await openConfig(config, how.passphrase); }
+        done.recovery = await recovery({ ...secret, setupId: config.setupId }, say);
         done.config = config;
         done.encrypted = encBox.checked;
         for (const i of [token, own, again, oldPass]) i.value = '';
@@ -350,7 +372,13 @@ export function setupScreen(oldConfig) {
     fill(el,
       h('p', {}, 'The token is locked inside one small file. Put that file in the public site repo, next to index.html.'),
       placeConfig(done.config, () => list),
-      done.encrypted ? null : h('p', {}, h('strong', {}, 'Next: '), 'after your first unlock, turn on the recovery code. Then a GitHub login gets you back in if you ', done.config.passphraseKind === 'passkey' ? 'lose your passkey.' : 'forget your passphrase.'),
+      h('p', {}, h('strong', {}, 'Recovery code: '), {
+        on: 'saved in your private files repo. If you forget your words, press "Forgot your passphrase?" on the unlock screen and log in to GitHub.',
+        off: 'off. You can turn it on later under "Check my setup".',
+        shared: 'not saved, because other people can open your files repo and could copy it.',
+        failed: 'could not be saved now. Turn it on after your first unlock.',
+        encrypted: 'not possible with file encryption.',
+      }[done.recovery]),
       h('h3', {}, 'Before you leave this page'),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'quiet', onclick: print }, 'Print a recovery sheet'),
@@ -385,5 +413,5 @@ const sheet = (done, site) => h('section', { class: 'print-only' },
     h('li', {}, 'Sign in to GitHub and open Settings, Developer settings, Personal access tokens, Fine-grained tokens.'),
     h('li', {}, 'Open "dropnest" and press Delete. The locked file is useless from that moment.'),
     h('li', {}, `Open ${location.origin}${location.pathname}, choose "Run setup again", and make a new token and passphrase.`)),
-  h('p', {}, done.encrypted ? 'File encryption is on. Without the passphrase or passkey the files are lost.' : 'If the passphrase is lost, run setup again. The files are not affected.'),
+  h('p', {}, done.encrypted ? 'File encryption is on. Without the passphrase or passkey the files are lost.' : 'If the passphrase is lost, use the recovery code in your files repo, or run setup again. The files are not affected.'),
   done.encrypted ? null : h('p', {}, `To save everything without dropnest: git clone https://github.com/${done.owner}/${done.repo}`));

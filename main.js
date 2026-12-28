@@ -1,6 +1,7 @@
 // The unlocked page: "Drop your files" and "View your files".
 import { show, wordmark } from './app.js';
 import { S } from './settings.js';
+import { way } from './passkey.js';
 import { checkAll, daysLeft, people } from './checks.js';
 import { cleanFolder } from './names.js';
 import { mayBeLarge, sniff } from './preview.js';
@@ -84,7 +85,10 @@ export function mainScreen(s) {
     panes.forEach((p) => { p.hidden = true; });
     tabs.forEach((t) => { t.setAttribute('aria-selected', 'false'); t.tabIndex = 0; });
     const recovery = h('div');
-    fill(setup, h('h2', { tabIndex: -1 }, 'Check my setup'), st.el, list, recovery);
+    const access = s.demo ? null : h('div', { class: 'ways' },
+      s.kind === 'passkey' ? null : way('Change my passphrase', 'New words, same token. You save them on GitHub.', s.change.words),
+      way('Shut everyone else out', 'A new token. Old words, passkeys and recovery codes stop working.', s.change.token));
+    fill(setup, h('h2', { tabIndex: -1 }, 'Check my setup'), st.el, list, access, recovery);
     setup.querySelector('h2').focus();
     await st.run(async (say) => {
       say('Checking…');
@@ -141,7 +145,7 @@ const SHARED = 'Other people can open your files repo, so they can read the reco
 async function turnOn(s) {
   const who = await people(s); // asked every time: someone may have been added meanwhile
   if (who?.length !== 1) throw new Error(who ? SHARED : 'GitHub did not say who can open the files repo. Try again later.');
-  await setRecovery(s, `This code opens your dropnest without the passphrase. Keep it to yourself.\n\n${await s.recovery.make()}\n`);
+  await setRecovery(s, await s.recovery.make());
   fill(s.reminder);
 }
 
@@ -175,16 +179,16 @@ async function recoveryBox(s, el) {
     el.querySelector('.note').textContent = done;
   }) }, label);
   const on = (label) => act(label, () => turnOn(s), 'Saved in your private files repo.');
-  const off = act('Turn it off', () => setRecovery(s, null), 'Turned off. The history of the files repo still holds the old code. If someone may have seen it, delete the token on GitHub and run setup again.');
+  const off = act('Turn it off', () => setRecovery(s, null), 'Turned off. The history of the files repo still holds the old code. If someone may have seen it, choose "Shut everyone else out".');
   fill(el, title, st.el,
     now === 'off' ? [
       h('p', {}, 'Off. If you forget your passphrase, you need a new token. With a recovery code in your private files repo, logging in to GitHub is enough to get back in.'),
-      h('p', {}, 'Whoever can open that repo, or your GitHub account, can then use the code.'),
+      h('p', {}, 'Whoever can open that repo, or your GitHub account, can then use the code. A new token ends every copy of it.'),
       names && !alone ? h('p', { class: 'warn' }, SHARED) : on('Turn on the recovery code'),
     ] : [
       now === 'on' ? h('p', { class: 'good' }, 'On. If you forget your passphrase, press "Forgot your passphrase?" on the unlock screen.')
         : h('p', { class: 'bad' }, 'The code in your files repo belongs to an older token and does not work.'),
-      names && !alone ? h('p', { class: 'warn' }, SHARED + ' Turn it off, delete the token on GitHub, and run setup again.') : null,
+      names && !alone ? h('p', { class: 'warn' }, SHARED + ' Remove them from the repo, then choose "Shut everyone else out". That ends every copy of the code.') : null,
       h('div', { class: 'row' }, now === 'old' && alone ? on('Renew it') : null, off),
     ]);
 }

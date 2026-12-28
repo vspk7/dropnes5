@@ -29,21 +29,31 @@ site repo. That stops it on the page, but the file stays in the repo's history. 
 hold the passkey, delete the token and run setup again. After a new setup the old passkey files do
 nothing; delete them and add the passkeys again.
 
-## Turn on the recovery code
+## The recovery code
 
-Unlock. Below the form a reminder offers it: press "Turn it on". Or, at any time, press "Check my
-setup", and at the bottom "Turn on the recovery code". dropnest saves
-one small file in your private files repo. Do not turn it on for a GitHub account that others use.
-After a new setup with a new token, renew it in the same place.
+Setup saves it in your private files repo, as `.dropnest/recovery.txt`, unless you untick it. It is
+not possible with file encryption or when other people can open the repo. To turn it on or off later:
+unlock, press "Check my setup", and scroll to "Recovery code".
+
+The token is inside the code. So deleting the token on GitHub ends every copy of the code.
+
+## Change the passphrase
+
+Unlock, press "Check my setup", then "Change my passphrase". Write the new words down and save the
+new `dropnest-config.json` on GitHub. No new token is needed, and your passkeys keep working.
+
+## Someone else had access
+
+Remove the person from the files repo. Then unlock, press "Check my setup", "Shut everyone else out",
+make a new token, and delete the old one on GitHub. The old words, passkeys and recovery codes then
+stop working. What someone already downloaded cannot be taken back.
 
 ## The passphrase is lost
 
-If the recovery code is on: press "Forgot your passphrase?" on the unlock screen, then "Use my recovery code",
-open the code on GitHub, copy all of it, and paste it. Then make new words and put the new
-`dropnest-config.json` on the site. Add your passkeys again afterwards.
-
-If you added a passkey: press "Forgot your passphrase?", then "Use my passkey", write the new words down, and put the new `dropnest-config.json` on the site. Passkeys on your other
-devices must then be added again.
+Press "Forgot your passphrase?" on the unlock screen, then "Use my recovery code", open the code on
+GitHub, copy all of it, and paste it. Then make new words and save the new `dropnest-config.json`.
+Your passkeys keep working.
+If you added a passkey: press "Forgot your passphrase?", then "Use my passkey", write the new words down, and put the new `dropnest-config.json` on the site.
 
 Without either: same steps as for an ended token. The files are not affected, **unless file encryption was on**: then nobody
 can open them any more.

@@ -50,7 +50,7 @@ tests. Read this page before you trust it with anything.
   private window and delete the downloads.
 - **A passkey beside the passphrase is a second way in.** Whoever can use the device or the account
   that stores the passkey can open dropnest. It does not make a weak passphrase stronger.
-- **The recovery code is worth as much as the token.** It is off until you turn it on. It sits in the
+- **The recovery code is worth as much as the token.** Setup saves it unless you untick it. It sits in the
   private files repo as readable text, so whoever can open that repo or your GitHub account can use
   it, also later, from a copy or from the repo's history. dropnest does not offer it when other
   people can open the repo or when files are encrypted. If it may have been seen, delete the token.

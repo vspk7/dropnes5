@@ -74,31 +74,26 @@ export function addPasskeyScreen(config) {
   }));
 }
 
-// used: the passkey that opened the lock, which then keeps working; null after a recovery code.
-async function wordsStep(p, config, secret, used) {
+async function wordsStep(p, config, secret) {
   await loadLists();
   let words = '';
   const shown = h('p', { class: 'words', translate: 'no' });
   const again = input('again', { type: 'password' });
   const roll = () => { words = pickWords(); shown.textContent = words; again.value = ''; };
   roll();
-  const lost = passkeysOf(config).length > (used ? 1 : 0) || config.passphraseKind === 'passkey';
+  const old = config.passphraseKind === 'passkey' ? null : config; // a passkey-only setup starts anew
   p.step(true, shown,
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: roll }, 'Give me another')),
     h('p', {}, 'Write it on paper or save it in a password manager now. Do not take a screenshot.'),
     secretField('Type it back, to prove you have it', again).el,
     p.button('Lock with these words', async (say) => {
       if (tidy(again.value, 'generated') !== words) throw new Error('What you typed back is not the same as the six words.');
-      let next = await sealConfig(secret, { kind: 'generated', passphrase: words }, (x) => say(`Locking… ${Math.round(x * 100)}%`));
+      const next = await sealConfig(secret, { kind: 'generated', passphrase: words }, (x) => say(`Locking… ${Math.round(x * 100)}%`), old);
       say('Testing the lock…');
       await openConfig(next, words);
-      if (used) {
-        next = { ...next, backup: await sealForPasskey(next, secret, used.key, used.raw) };
-        used.raw.fill(0);
-      }
-      p.place(next, `The new words count once this file is on your site. Until then only the old ones${used ? ' and your passkey' : ''} work.`
-        + (!lost ? '' : used ? ' Afterwards only the passkey you just used still works. Add the ones on your other devices again.'
-          : ' Afterwards add your passkeys again: the ones you have now stop working.'));
+      if (old?.backup) next.backup = old.backup;
+      p.place(next, 'The new words count once this file is on your site. Until then the old ones do. '
+        + (old ? 'Your passkeys keep working.' : 'Afterwards the passkey you had stops working. Add it again if you want both.'));
     }));
 }
 
@@ -111,24 +106,48 @@ export function forgotScreen(config) {
   const p = screen(isKey ? 'Lost your passkey?' : 'Forgot your passphrase?', h('p', {}, 'Pick one way. Your files are not deleted.'));
   p.step(false,
     passkeysOf(config).length && passkeyPossible() ? way('Use my passkey', 'On the phone or computer where you made it.', () => newWordsScreen(config)) : null,
-    way('Use my recovery code', 'Log in to GitHub and copy it. Only if you turned it on before.', () => recoverScreen(config)),
-    way('Start again with a new token', 'Works without the other two and takes a few minutes. Only if you encrypted your files, it needs the old passphrase or passkey.', () => setupScreen(config)));
+    way('Use my recovery code', 'Log in to GitHub, copy it, and get new words. No new token.', () => recoverScreen(config)),
+    way('Start again with a new token', 'If the other two do not work. Takes a few minutes. Only if you encrypted your files, it needs the old passphrase or passkey.', () => setupScreen(config)));
+}
+
+const SEEN = 'If someone may have seen the old words, this is not enough: they still open the old file in the history of your site repo. Then choose "Shut everyone else out" under "Check my setup".';
+
+// From the unlocked page: the words are changed, everything else stays.
+export function changeScreen(config, secret) {
+  const p = screen('Change your passphrase',
+    h('p', {}, 'You get six new words. The token, your passkeys, the recovery code and your files stay as they are.'),
+    h('p', { class: 'warn' }, SEEN));
+  wordsStep(p, config, secret).catch((e) => p.step(false, h('p', { class: 'bad' }, e.message)));
+}
+
+// Everything that opens the page holds the token. So a new token ends all of it at once.
+export function shutOutScreen(config) {
+  const p = screen('Shut everyone else out',
+    h('p', {}, 'For when a friend had access, or someone saw your words or your recovery code.'));
+  p.step(false,
+    h('ol', { class: 'plain' },
+      h('li', {}, 'Did you share the files repo? Remove that person first: on GitHub open the repo, then Settings, Collaborators.'),
+      h('li', {}, 'Make a new token here. You get new words and a new recovery code.'),
+      h('li', {}, h('strong', {}, 'Delete the old token on GitHub.'), ' At that moment the old words, the old passkeys and every copy of the old recovery code stop working.')),
+    h('p', {}, 'Your files stay. Files that someone already downloaded cannot be taken back.'),
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => setupScreen(config) }, 'Make a new token')));
 }
 
 export function newWordsScreen(config) {
   const p = screen('Make new words with your passkey',
     h('p', {}, 'You get a new passphrase. The token, the passkey and your files stay as they are.'),
-    h('p', { class: 'warn' }, 'Only for a passphrase you forgot. If someone may have seen it, go back and run setup again with a new token: the old locked file stays in the history of your site repo, and the old words still open it.'));
+    h('p', { class: 'warn' }, SEEN));
   p.step(false, p.button('Confirm with your passkey', async (say) => {
     say('Waiting for your passkey…');
-    const { secret, raw, key } = await openWithPasskey(config);
-    await wordsStep(p, config, secret, { key, raw });
+    const { secret, raw } = await openWithPasskey(config);
+    raw.fill(0);
+    await wordsStep(p, config, secret);
   }));
 }
 
 export function recoverScreen(config) {
   const p = screen(config.passphraseKind === 'passkey' ? 'Get back in without your passkey' : 'Get back in without your passphrase',
-    h('p', {}, 'This works on any device where you can log in to GitHub, if you turned the recovery code on before. If you did not, go back and run setup again with a new token. Your files stay.'));
+    h('p', {}, 'This works on any device where you can log in to GitHub, if you have a recovery code. Setup saves one unless you turned it off. If you have none, go back and run setup again with a new token. Your files stay.'));
   const site = siteRepo();
   const owner = input('rowner', { value: site?.owner || '', oninput: () => link() });
   const repo = input('rrepo', { value: 'dropnest-files', oninput: () => link() });
@@ -142,11 +161,11 @@ export function recoverScreen(config) {
   p.step(false,
     h('h2', {}, '1. Copy the code'),
     field('Your GitHub name', owner), field('Name of your private files repo', repo), where,
-    h('p', {}, 'Log in if GitHub asks. Then copy the whole text; GitHub has a copy button above it. "Page not found" means that the name is wrong, that this is another account, or that the code was never turned on.'),
+    h('p', {}, 'Log in if GitHub asks. Then copy the whole text; GitHub has a copy button above it. "Page not found" means that the name is wrong, that this is another account, or that there is no code.'),
     h('h2', {}, '2. Paste it here'),
     h('div', { class: 'field' }, h('label', { for: 'code' }, 'Recovery code'), code),
     p.button('Open with this code', async (say) => {
-      const secret = await openRecovery(code.value);
+      const secret = { ...await openRecovery(code.value), setupId: config.setupId };
       code.value = '';
       say('Asking GitHub…');
       let s;
@@ -155,7 +174,7 @@ export function recoverScreen(config) {
       }
       p.step(true, h('h2', {}, 'The code works'),
         h('p', {}, 'Make new words now, or you will need the code again next time.'),
-        p.button('Make new words', async () => { s.gh.stop(); await wordsStep(p, config, secret, null); }),
+        p.button('Make new words', async () => { s.gh.stop(); await wordsStep(p, config, secret); }),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => enter(s) }, 'Only open my files'),
           h('button', { type: 'button', class: 'quiet', onclick: async (e) => {
             try { await navigator.clipboard.writeText(' '); e.target.textContent = 'Clipboard cleared'; } catch { e.target.textContent = 'Could not clear it. Copy any other text instead.'; }
