@@ -93,20 +93,18 @@ export async function fetchConfig() {
   return r.json();
 }
 
-// The passkeys that were added after setup: dropnest-passkey-1.json, -2 and so on, up to the first
-// number that is free. One that is damaged or belongs to an older setup is left out.
+// The passkeys that were added after setup: dropnest-passkey-1.json, -2 and so on. Every number is
+// looked at, so any of the files can be deleted without the others stopping. A new one gets the first
+// free number. One that is damaged or belongs to an older setup is left out.
 export async function fetchPasskeys(config) {
-  const more = [];
-  let n = 1;
-  for (; n <= S.MAX_PASSKEYS; n++) {
+  const all = await Promise.all(Array.from({ length: S.MAX_PASSKEYS }, async (_, i) => {
     try {
-      const r = await fetch(`./dropnest-passkey-${n}.json`, { cache: 'no-store' });
-      if (r.status === 404) break;
-      const k = r.ok ? await r.json() : null;
-      if (goodPasskey(k) && k.setupId === config.setupId) more.push(k);
-    } catch { /* the passphrase works without it */ }
-  }
-  return { more, free: n <= S.MAX_PASSKEYS ? n : 0 };
+      const r = await fetch(`./dropnest-passkey-${i + 1}.json`, { cache: 'no-store' });
+      if (r.status === 404) return 'free';
+      return r.ok ? await r.json() : null;
+    } catch { return null; /* the passphrase works without it */ }
+  }));
+  return { more: all.filter((k) => goodPasskey(k) && k.setupId === config.setupId), free: all.indexOf('free') + 1 };
 }
 
 async function siteFiles() {
@@ -124,6 +122,20 @@ async function siteFiles() {
     : `All ${rows.length} files match. A site changed by an attacker could fake this line, so compare the list below with the official release.`), rows };
 }
 
+// Compares this copy with the project's own. The question goes out without the token.
+async function newest() {
+  const name = 'Newest version';
+  const own = await fetch('./SHA256SUMS', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+  const theirs = await fetch(`${S.API}/repos/${S.PROJECT}/contents/SHA256SUMS`, {
+    cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/vnd.github.raw+json' },
+  }).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+  if (!own || !theirs) return line(name, null, 'It could not be checked now. Try again later.');
+  if (own.trim() === theirs.trim()) return line(name, true, 'Yes, this copy is up to date.');
+  const site = siteRepo();
+  return { ...line(name, null, 'The project has a different version, probably a newer one. To update: open your copy on GitHub, press "Sync fork", then "Update branch". Never press "Discard commits": that removes your config and passkey files. If you changed the code yourself, this line is normal.'),
+    link: site ? [`https://github.com/${site.owner}/${site.repo}`, 'Open my copy on GitHub'] : null };
+}
+
 export async function checkAll(s) {
   const out = [];
   const step = async (name, run) => {
@@ -137,7 +149,8 @@ export async function checkAll(s) {
   await step('Token can save', () => checkWrite(s, info));
   await step('Token reaches only this repo', () => checkReach(s));
   const left = daysLeft(s);
-  out.push(line('Token lifetime', left ? left.days > 7 : null, left
+  if (!left && s.expires === 'never') out.push(line('Token lifetime', true, 'It never ends. Delete it on GitHub if you stop using DropYourFiles.'));
+  else out.push(line('Token lifetime', left ? left.days > 7 : null, left
     ? `${count(left.days, 'day')} left (until ${left.date}).` + (left.days > 7 ? '' : ' Make a new token and run setup again soon.')
     : 'The end date is not known. You can see it in the token\'s settings on GitHub.'));
   const who = await people(s);
@@ -158,6 +171,7 @@ export async function checkAll(s) {
       passkey: 'A passkey. It answers only on this web address.',
     }[s.kind] + (s.kind === 'passkey' ? '' : s.both ? ' A passkey opens it too.' : ' You can add a passkey on the unlock screen.')));
   }
+  if (!s.demo) await step('Newest version', newest);
   await step('Site files match their list', siteFiles);
   return out;
 }

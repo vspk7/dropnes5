@@ -49,7 +49,7 @@ export function addPasskeyScreen(config) {
     h('p', {}, 'Do this only on your own device. The passkey is saved on it, or in the account that stores your passkeys, such as Google or iCloud. Whoever can use that can open DropYourFiles.'),
     passkeysOf(config).length ? h('p', {}, 'The passkeys you already have keep working. Add one here only if this device has none.') : null);
   if (!config.free) {
-    p.step(false, h('p', { class: 'warn' }, `Your site already holds ${S.MAX_PASSKEYS} passkey files. In your site repo on GitHub, delete the last one, dropnest-passkey-${S.MAX_PASSKEYS}.json, and try again. The device it belongs to then needs the passphrase.`));
+    p.step(false, h('p', { class: 'warn' }, `Your site already holds ${S.MAX_PASSKEYS} passkey files. In your site repo on GitHub, delete one of them and try again. The device it belongs to then needs the passphrase.`));
     return;
   }
   const pass = input('oldwords', { type: 'password' });

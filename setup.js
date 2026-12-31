@@ -162,7 +162,7 @@ export function setupScreen(oldConfig) {
   const repo = input('repo', { value: usualRepo(oldConfig) });
   step('Make a private repo for the files', (el) => {
     fill(el,
-      h('p', {}, out('https://github.com/new?name=my-drops&visibility=private', 'Open GitHub\'s "new repository" page'), '. Pick ', h('strong', {}, 'Private'), ' and press "Create repository". Leave the rest as it is.'),
+      h('p', {}, out('https://github.com/new?name=my-drops&visibility=private', 'Open GitHub\'s "new repository" page'), '. Keep the name my-drops or choose your own, pick ', h('strong', {}, 'Private'), ', and press "Create repository". If you chose your own name, type it below.'),
       field('Owner (your GitHub user name)', owner),
       field('Name of the files repo', repo, 'DropYourFiles keeps a README.md with a list of your drops in this repo. Use a new repo, not one with a README you care about.'),
       action('Next', async () => {
@@ -182,25 +182,37 @@ export function setupScreen(oldConfig) {
 
   // ---- 3 ----
   const link = out('', 'Open GitHub\'s token page');
-  const life = h('select', { id: 'life', onchange: buildLink }, h('option', { value: '90' }, '90 days'), h('option', { value: '365' }, 'One year'));
+  const life = h('select', { id: 'life', onchange: buildLink }, [['30', '1 month'], ['90', '3 months'], ['180', '6 months'], ['365', '1 year'], ['none', 'Never ends']].map(([v, label]) => h('option', { value: v, selected: v === '90' }, label)));
   const token = input('token', { type: 'password' });
   const until = input('until', { type: 'date' });
+  const endBox = field('The token ends on', until);
+  const forever = h('p', { class: 'warn', hidden: true }, 'A token that never ends works until you delete it on GitHub. If someone gets in one day, no date stops them. Choose this only with a strong passphrase or a passkey.');
+  const repoName = h('strong');
+  const copyName = h('button', { type: 'button', class: 'quiet', onclick: async () => {
+    try { await navigator.clipboard.writeText(repo.value); copyName.textContent = 'Copied'; } catch { copyName.textContent = 'Could not copy'; }
+    setTimeout(() => { copyName.textContent = 'Copy repo name'; }, 3000);
+  } }, 'Copy repo name');
   function buildLink() {
+    repoName.textContent = repo.value;
     link.href = `https://github.com/settings/personal-access-tokens/new?name=DropYourFiles&description=DropYourFiles+file+drop&target_name=${encodeURIComponent(owner.value)}&expires_in=${life.value}&contents=write`;
-    until.value = day(new Date(Date.now() + Number(life.value) * 86400000));
+    const never = life.value === 'none';
+    endBox.hidden = never;
+    forever.hidden = !never;
+    until.value = never ? '' : day(new Date(Date.now() + Number(life.value) * 86400000));
   }
   let warned = null; // the token whose wide reach was already pointed out
   step('Make a token for that repo only', (el) => {
     fill(el,
       oldConfig ? h('p', { class: 'warn' }, 'Make a new token, and delete the old one on GitHub. The old locked file stays in the site\'s history forever; deleting its token is what makes it useless.') : null,
-      field('How long should the token work?', life),
+      field('How long should the token work?', life, 'When it ends, you make a new one and set up again. Your files stay.'), forever,
       h('ol', { class: 'plain' },
         h('li', {}, link, '. Name, lifetime and permission should be filled in already.'),
-        h('li', {}, 'Under "Repository access" pick ', h('strong', {}, 'Only select repositories'), ' and choose your files repo.'),
+        h('li', {}, 'Under "Repository access" pick ', h('strong', {}, 'Only select repositories'), '. Then press "Select repositories", paste the name ', repoName, ', and choose it.',
+          h('div', { class: 'row' }, copyName)),
         h('li', {}, 'Under permissions, "Contents" must say ', h('strong', {}, 'Read and write'), '. Nothing else needs changing.'),
         h('li', {}, 'Press "Generate token", copy it, and paste it here.')),
       field('Token', token, 'It starts with github_pat_. It stays in this page\'s memory until it is locked.'),
-      field('The token ends on', until),
+      endBox,
       action('Check the token', async (say) => {
         const t = token.value.trim();
         if (/^gh[a-z]_/.test(t)) throw new Error('This is an old-style token. It reaches every repo of your account. Make a fine-grained one with the link above.');
@@ -224,7 +236,7 @@ export function setupScreen(oldConfig) {
         });
         const st = await loadState(s).catch((e) => { if (/encrypted/.test(e.message)) return null; throw e; });
         const plain = st ? listDrops(st).flatMap((d) => d.files).filter((f) => !f.enc).length : 0;
-        s.expires = until.value || null;
+        s.expires = life.value === 'none' ? 'never' : until.value || null;
         // (after a "Change", step 4 may be there already and must follow)
         Object.assign(done, { gh: s.gh, token: t, owner: owner.value, repo: repo.value, expires: daysLeft(s)?.date || s.expires, sealed: !st, plain });
         refresh();
@@ -406,7 +418,7 @@ const sheet = (done, site) => h('section', { class: 'print-only' },
   h('h1', {}, 'DropYourFiles recovery sheet'),
   h('p', {}, `Site: ${location.origin}${location.pathname}`),
   h('p', {}, `Files repo: https://github.com/${done.owner}/${done.repo}`),
-  h('p', {}, `Set up on ${day(new Date())}. The token ends on ${done.expires || '____________'}.`),
+  h('p', {}, `Set up on ${day(new Date())}. ${done.expires === 'never' ? 'The token never ends.' : `The token ends on ${done.expires || '____________'}.`}`),
   h('p', {}, done.config.passphraseKind === 'passkey' ? 'Unlocks with the passkey on: ' : 'Passphrase (write it by hand): '),
   h('p', { class: 'line' }), h('p', { class: 'line' }),
   h('h2', {}, 'If this sheet or the passphrase may have been seen'),

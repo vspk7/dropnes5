@@ -103,7 +103,7 @@ export function mainScreen(s) {
       const all = await checkAll(s);
       say('');
       fill(list, all.map((c) => h('li', { class: c.ok === true ? 'good' : c.ok === false ? 'bad' : 'unsure' },
-        h('strong', {}, `${c.name}: ${c.ok === true ? 'passed' : c.ok === false ? 'failed' : 'look at this'}`), h('span', {}, c.text),
+        h('strong', {}, `${c.name}: ${c.ok === true ? 'passed' : c.ok === false ? 'failed' : 'look at this'}`), h('span', {}, c.text), c.link ? h('p', {}, h('a', { href: c.link[0], target: '_blank', rel: 'noopener noreferrer' }, c.link[1])) : null,
         c.rows ? h('details', {}, h('summary', {}, 'Fingerprint of each site file'),
           h('ul', { class: 'prints' }, c.rows.map(([sum, path]) => h('li', {}, h('strong', {}, path), h('code', {}, sum))))) : null)));
       if (!s.demo) await recoveryBox(s, recovery);

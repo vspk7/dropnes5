@@ -1012,7 +1012,12 @@ await part('check my setup', async () => {
   const sums = readFileSync(join(ROOT, 'SHA256SUMS'), 'utf8').trim().split('\n').length;
   ok(new RegExp(`All ${sums} files match`).test(t), 'the site\'s files match SHA256SUMS', t.slice(-300));
   ok(!/: failed/.test(t) && (t.match(/: look at this/g) || []).length === 1 && /HTTPS: look at this/.test(t), 'every other check passes (this computer has no HTTPS)', t);
+  ok(/this copy is up to date/.test(t), 'it says that the copy is up to date');
   await shot(A, '13-checks');
+  fake.set.newer = true;
+  await btn(A, 'Check my setup').click();
+  ok(await sees(A, 'The project has a different version') && await A.getByText('Never press "Discard commits": that removes').first().isVisible(), 'a newer version of the project is noticed, with how to update');
+  await shot(A, '13-newer');
   fake.set.wide = true;
   tweak = { PREVIEW_CHARS: 5 };
   await btn(A, 'Check my setup').click();
@@ -1131,6 +1136,10 @@ await part('setup on a github.io address', async () => {
   await sees(G, 'cannot change this site');
   const t = await G.locator('.checks').innerText();
   ok(!/: (failed|look at this)/.test(t), 'on an HTTPS address every check passes', t);
+  fake.set = { siteRepo: 'dropnest', newer: true };
+  await btn(G, 'Check my setup').click();
+  ok(await G.getByRole('link', { name: 'Open my copy on GitHub' }).getAttribute('href') === 'https://github.com/test-owner/dropnest', 'for an update, a button opens the own copy');
+  await shot(G, '13-newer-link');
   await btn(G, 'Lock').click();
   await G.getByRole('button', { name: /^Forgot your passphrase/ }).waitFor();
   await G.locator('#pass').fill(PASS);
@@ -1142,6 +1151,41 @@ await part('setup on a github.io address', async () => {
   config = keep;
 });
 
+await part('setup: how long the token works', async () => {
+  fake.reset();
+  const keep = config;
+  const pass = PASS;
+  config = null;
+  const L = await computer({ viewport: { width: 375, height: 740 } });
+  lastPage = L;
+  await toTokenStep(L);
+  await btn(L, 'Copy repo name').click();
+  await btn(L, 'Copied').waitFor();
+  ok(await L.evaluate(() => navigator.clipboard.readText()) === who.repo && await L.locator('.step-body strong').filter({ hasText: who.repo }).isVisible(), 'the name of the files repo can be copied for GitHub');
+  const life = L.getByLabel('How long should the token work?');
+  const days = async () => new URL(await L.getByRole('link', { name: 'Open GitHub\'s token page' }).getAttribute('href')).searchParams.get('expires_in');
+  ok((await life.locator('option').allTextContents()).join() === '1 month,3 months,6 months,1 year,Never ends' && await days() === '90', 'five lifetimes, three months at first');
+  await life.selectOption('6 months');
+  ok(await days() === '180', 'the choice goes to GitHub');
+  await life.selectOption('Never ends');
+  ok(await days() === 'none' && !(await L.getByLabel('The token ends on').isVisible()), 'never: no end date is asked');
+  ok(await L.getByText('A token that never ends works until').isVisible(), 'and it says what that means');
+  await shot(L, '40-never');
+  await L.getByLabel('Token', { exact: true }).fill(who.token);
+  await btn(L, 'Check the token').click();
+  await L.getByText('How do you want to unlock?').waitFor();
+  await generated(L);
+  await finishSetup(L);
+  ok(/The token never ends/.test(await L.locator('.print-only').textContent()), 'the printed sheet says it too');
+  await unlock(L, PASS);
+  ok(await L.locator('.warn').filter({ hasText: 'token' }).count() === 0, 'after unlocking there is no warning about an end');
+  await btn(L, 'Check my setup').click();
+  ok(await sees(L, 'It never ends. Delete it on GitHub'), 'the setup check knows that it never ends');
+  await L.context().close();
+  config = keep;
+  PASS = pass;
+});
+
 await part('getting a copy, on the address of the project', async () => {
   const keep = config;
   config = null;
@@ -1150,11 +1194,11 @@ await part('getting a copy, on the address of the project', async () => {
   let mine = null; // what GitHub says about the copy
   await N.route('https://api.github.com/repos/some-one/**', (r) => (mine ? r.fulfill({ json: mine, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, json: {}, headers: { 'access-control-allow-origin': '*' } })));
   const to = (n) => N.getByRole('link', { name: n }).getAttribute('href');
-  await N.goto('https://vspk7.github.io/dropyourfiles/');
+  await N.goto('https://kvsp7.github.io/dropyourfiles/');
   ok(await sees(N, 'Get your own page') && await btn(N, 'This is my site').count() === 0, 'the project\'s own address offers a copy, not the setup');
-  ok(await to('Make my copy on GitHub') === 'https://github.com/vspk7/dropyourfiles/fork', 'the first button opens the fork page');
+  ok(await to('Make my copy on GitHub') === 'https://github.com/kvsp7/dropyourfiles/fork', 'the first button opens the fork page');
   await shot(N, '39-start-1');
-  await N.getByLabel('Your GitHub user name').fill('vspk7');
+  await N.getByLabel('Your GitHub user name').fill('kvsp7');
   await btn(N, 'Next').click();
   ok(await sees(N, 'This is the project itself'), 'the project itself is not taken for a copy');
   await N.getByLabel('Your GitHub user name').fill('@Some-One');
@@ -1174,7 +1218,7 @@ await part('getting a copy, on the address of the project', async () => {
   await shot(N, '39-start-3');
   await N.goto('https://some-one.github.io/dropyourfiles/');
   ok(await btn(N, 'This is my site').isVisible() || await sees(N, 'Make sure this site is yours'), 'on the copy, the setup starts');
-  await N.goto('https://vspk7.github.io/dropyourfiles/');
+  await N.goto('https://kvsp7.github.io/dropyourfiles/');
   await N.getByLabel('Your GitHub user name').fill('https://github.com/Some-One/other-name');
   await btn(N, 'Next').click();
   ok(await to('Open the settings') === 'https://github.com/Some-One/other-name/settings/pages', 'a copy with another name works too');
@@ -1384,6 +1428,11 @@ await part('words and a passkey together', async () => {
     await page.getByRole('tab', { name: 'Drop your files' }).waitFor();
     ok(true, `with two passkeys on the site, the ${which} device opens with its own`);
   }
+  delete keyFiles['dropnest-passkey-1.json'];
+  await btn(other, 'Lock').click();
+  await btn(other, 'Unlock with your passkey').click();
+  await other.getByRole('tab', { name: 'Drop your files' }).waitFor();
+  ok(await other.evaluate(async () => (await (await import('./checks.js')).fetchPasskeys(await (await fetch('./dropnest-config.json')).json())).free) === 1, 'when the first file is deleted, the second still works, and the next one gets the free number');
   await other.context().close();
   await btn(K, 'Lock').click();
   { const x = JSON.parse(file1); x.setupId = 'ffffffffffffffff'; keyFiles = { 'dropnest-passkey-1.json': JSON.stringify(x), 'dropnest-passkey-2.json': 'broken' }; }
