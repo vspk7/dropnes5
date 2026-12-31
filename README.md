@@ -158,16 +158,8 @@ The full threat model, and how to report a vulnerability, are in [SECURITY.md](S
 
 ## Development
 
-The app is plain JavaScript with no framework and no build step.
-
-```sh
-node dev/server.mjs        # serve locally
-node dev/unit.mjs          # unit tests
-node dev/e2e.mjs           # browser tests (requires Playwright and OpenSSL)
-node dev/make-hashes.mjs   # update SHA256SUMS after changing a site file
-```
-
-Bug reports and pull requests are welcome.
+The app is plain JavaScript with no framework and no build step. To run or test it, see the
+[documentation](docs/DOCUMENTATION.md#testing-and-publishing-changes). Bug reports and pull requests are welcome.
 
 ## License
 
